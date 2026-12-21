@@ -23,6 +23,53 @@ function ray(angle){
     if(t!==' ') return {d,t,side:abs(u-Math.round(u))<.01,u,v};
   }
 }
+const gears = [...document.querySelectorAll('#gears button')];
+let gear = 0;
+gears.forEach((button,index)=>button.onclick=()=>{
+  if(job || locked)return;
+  gear=index;
+  gears.forEach((el,i)=>el.setAttribute('aria-pressed',i===gear));
+});
+
+const trail=[[x,y]], plot=$('#path'), ctx=plot.getContext('2d');
+let travel=0;
+function odometry(){
+  const [px,py]=trail.at(-1);
+  if(px!==x || py!==y){
+    travel+=Math.hypot(x-px,y-py);
+    trail.push([x,y]);
+  }
+  const [ox,oy]=trail[0];
+  $('#total').textContent='累计 '+travel.toFixed(2)+' m';
+  $('#coords').innerHTML='<span>X '+(oy-y).toFixed(2)+' m</span><span>Y '+(ox-x).toFixed(2)+' m</span><span>'+$('#heading').textContent+'</span>';
+  const w=plot.clientWidth,h=plot.clientHeight;
+  if(!w||!h)return;
+  plot.width=w*2;plot.height=h*2;
+  ctx.scale(2,2);
+  // Keep the robot centered, with the initial forward direction pointing up.
+  const unit=Math.min(w,h)/1.2;
+  $('#scale').textContent='每格 0.20 m';
+  ctx.translate(w/2,h/2);
+  ctx.strokeStyle='#24313c';
+  ctx.beginPath();
+  for(let i=-60;i<=60;i++){
+    const u=(ox-x+i*.2)*unit,v=(oy-y+i*.2)*unit;
+    ctx.moveTo(u,-h);ctx.lineTo(u,h);
+    ctx.moveTo(-w,v);ctx.lineTo(w,v);
+  }
+  ctx.stroke();
+  ctx.strokeStyle='#65d6ff';ctx.lineWidth=3;
+  ctx.beginPath();
+  for(const [u,v] of trail)ctx.lineTo((u-x)*unit,(v-y)*unit);
+  ctx.stroke();
+  ctx.fillStyle='#65d6ff';
+  ctx.beginPath();ctx.arc((ox-x)*unit,(oy-y)*unit,4,0,2*PI);ctx.fill();
+  ctx.rotate(a);
+  ctx.fillStyle='#c0fa69';
+  ctx.fill(new Path2D('M0 -12L9 9L0 5L-9 9Z'));
+}
+new ResizeObserver(odometry).observe(plot);
+
 function draw(){
   const c=scene, height=pose==='站立'?.48:pose==='坐下'?.32:.17;
   const gradient=c.createLinearGradient(0,0,0,540);
@@ -60,6 +107,7 @@ function draw(){
     if(s>.12&&s<.34&&t!=='1'){c.fillStyle='#dedbd0';c.fillRect(i,base-h*.78,1,scale*.1)}
   }
   $('#heading').textContent='航向 '+((Math.round(a*180/PI)%360+360)%360)+'°';
+  odometry();
   $('#pose').textContent=pose;
   $('#distance').textContent='前方 '+ray(a).d.toFixed(2)+' m';
   radar.clearRect(0,0,500,500);
@@ -82,6 +130,7 @@ function draw(){
 function finish(message){
   if(job)cancelAnimationFrame(job.frame);
   job=null;
+  gears.forEach(el=>el.disabled=locked);
   $('#result').textContent=message;
   const warning=taken?'遥控器已接管':locked?'运动已锁定':'';
   $('.overlay').hidden=!warning;
@@ -102,11 +151,14 @@ function run(btn,label,forward,lateral,turn){
   if(job||locked)return;
   const dx=forward*sin(a)+lateral*cos(a),dy=-forward*cos(a)+lateral*sin(a);
   const start=performance.now(),sx=x,sy=y,sa=a;
+  const duration=turn ? abs(turn)*PI/180/[.35,.70][gear] :
+    Math.hypot(forward,lateral)/[.15,.30][gear] || .8;
+  gears.forEach(el=>el.disabled=true);
   job={};btn.classList.add('current');
   $('#state').textContent='执行中';
   $('#result').textContent=label;
   function step(now){
-    const f=min(1,(now-start)/800);
+    const f=min(1,(now-start)/(1000*duration));
     const nx=sx+f*dx,ny=sy+f*dy;
     for(const i of [-.28,.28])for(const j of [-.28,.28]){
       if(map[floor(ny+j)][floor(nx+i)]!==' ')return finish('遇到障碍，已停止');

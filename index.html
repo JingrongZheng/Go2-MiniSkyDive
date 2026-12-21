@@ -28,11 +28,18 @@
 <div class="radar"><canvas id="lidar" width="500" height="500"></canvas>
 <div id="ranges"></div></div>
 </section>
+<section class="odom">
+<h3><b>⌖</b> 里程计 <code class="right" id="total"></code></h3>
+<div class="plot"><canvas id="path"></canvas><code id="scale"></code></div>
+<div id="coords"></div>
+</section>
 <section class="drive">
 <h3><b>✥</b> 运动控制 <code class="right">单次执行</code></h3>
 <div id="pad"></div>
 </section>
 <section class="actions"><h3><b>◇</b> 姿态动作</h3><div id="skills"></div></section>
+<section class="speed"><h3><b>◴</b> 速度档位</h3>
+<div id="gears"><button aria-pressed="true">慢速 <code>0.15 m/s</code></button><button aria-pressed="false">常速 <code>0.30 m/s</code></button></div></section>
 </main>
 <script src="sim.js"></script>
 </html>
