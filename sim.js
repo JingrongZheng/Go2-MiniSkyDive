@@ -15,7 +15,7 @@ const map = [
 ];
 let x=6.5,y=8.3,a=0,pose='站立',locked=false,taken=false,job=null;
 const {sin,cos,PI,floor,min,abs}=Math;
-const scene=$('#scene').getContext('2d'), radar=$('#lidar').getContext('2d');
+const scene=$('#scene').getContext('2d');
 function ray(angle){
   const dx=sin(angle),dy=-cos(angle);
   for(let d=.01;d<20;d+=.01){
@@ -45,31 +45,108 @@ function odometry(){
   const w=plot.clientWidth,h=plot.clientHeight;
   if(!w||!h)return;
   plot.width=w*2;plot.height=h*2;
+  unit=min(w,h)/6;
   ctx.scale(2,2);
-  // Keep the robot centered, with the initial forward direction pointing up.
-  const unit=Math.min(w,h)/1.2;
-  $('#scale').textContent='每格 0.20 m';
   ctx.translate(w/2,h/2);
-  ctx.strokeStyle='#24313c';
+  ctx.scale(unit,unit);
+  // Rotate world points into the robot frame. Up is always forward.
+  ctx.save();
+  ctx.rotate(-a);
+  ctx.translate(-x,-y);
+  ctx.fillStyle='#223b42';
+  ctx.fillRect(0,0,map[0].length,map.length);
+  const obstacles=new Path2D();
+  map.forEach((row,j)=>[...row].forEach((cell,i)=>{
+    if(cell!==' ')obstacles.rect(i,j,1,1);
+  }));
+  ctx.lineWidth=.56;
+  ctx.strokeStyle='#b37c39';
+  ctx.stroke(obstacles);
+  ctx.fillStyle='#465565';
+  ctx.fill(obstacles);
+  ctx.restore();
+
+  // Clip the camera cone to the first hit and account for object-fit: cover.
+  const view=$('.view');
+  const half=Math.atan(min(480,270*view.clientWidth/view.clientHeight)/530);
+  ctx.beginPath();ctx.moveTo(0,0);
+  for(let i=0;i<=100;i++){
+    const angle=half*(i/50-1),r=ray(a+angle).d;
+    ctx.lineTo(r*sin(angle),-r*cos(angle));
+  }
+  ctx.closePath();
+  ctx.fillStyle='#bafa6d32';ctx.fill();
+  ctx.strokeStyle='#bafa6d99';ctx.lineWidth=1/unit;ctx.stroke();
+  ctx.strokeStyle='#cee9ff22';
   ctx.beginPath();
-  for(let i=-60;i<=60;i++){
-    const u=(ox-x+i*.2)*unit,v=(oy-y+i*.2)*unit;
-    ctx.moveTo(u,-h);ctx.lineTo(u,h);
-    ctx.moveTo(-w,v);ctx.lineTo(w,v);
+  const extent=Math.ceil(Math.max(w,h)/unit);
+  for(let k=-extent;k<=extent;k++){
+    ctx.moveTo(k/2,-extent);ctx.lineTo(k/2,extent);
+    ctx.moveTo(-extent,k/2);ctx.lineTo(extent,k/2);
   }
   ctx.stroke();
-  ctx.strokeStyle='#65d6ff';ctx.lineWidth=3;
+  ctx.save();
+  ctx.rotate(-a);
+  ctx.translate(-x,-y);
   ctx.beginPath();
-  for(const [u,v] of trail)ctx.lineTo((u-x)*unit,(v-y)*unit);
-  ctx.stroke();
+  for(const point of trail)ctx.lineTo(...point);
+  ctx.strokeStyle='#65d6ff';ctx.lineWidth=3/unit;ctx.stroke();
   ctx.fillStyle='#65d6ff';
-  ctx.beginPath();ctx.arc((ox-x)*unit,(oy-y)*unit,4,0,2*PI);ctx.fill();
-  ctx.rotate(a);
-  ctx.fillStyle='#c0fa69';
-  ctx.fill(new Path2D('M0 -12L9 9L0 5L-9 9Z'));
+  ctx.beginPath();ctx.arc(ox,oy,4/unit,0,2*PI);ctx.fill();
+  if(goal){
+    ctx.strokeStyle='#ffdf70';
+    ctx.beginPath();ctx.arc(...goal,.13,0,2*PI);ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle='#101820aa';ctx.fillRect(-.28,-.28,.56,.56);
+  ctx.fillStyle='#bef76c';
+  ctx.fill(new Path2D('M0 -.26L.21 .2L0 .12L-.21 .2Z'));
 }
-new ResizeObserver(odometry).observe(plot);
+let unit,goal;
+function preview(point){
+  goal=point;
+  $('#target').hidden=!goal;
+  if(goal)$('#target').textContent='仅预览 · 距目标 '+Math.hypot(goal[0]-x,goal[1]-y).toFixed(2)+' m · 清除 ×';
+}
+plot.onclick=e=>{
+  const r=(e.offsetX-plot.clientWidth/2)/unit;
+  const f=(plot.clientHeight/2-e.offsetY)/unit;
+  preview([x+r*cos(a)+f*sin(a),y+r*sin(a)-f*cos(a)]);
+  odometry();
+};
+$('#target').onclick=()=>{preview(null);odometry()};
+function toggleMap(){
+  $('#zoom').textContent=$('.scan').classList.toggle('large')?'收起':'放大';
+}
+$('#zoom').onclick=toggleMap;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && $('.scan.large'))toggleMap();
+});
+const resize=new ResizeObserver(odometry);
+resize.observe(plot);
+resize.observe($('.view'));
 
+function guides(c,height){
+  c.save();
+  c.strokeStyle='#a3ffde';c.fillStyle='#ddfff3';c.lineWidth=2;c.font='bold 15px monospace';
+  c.shadowColor='#102725';c.shadowBlur=4;
+  const near=height*530/268;
+  for(const side of [-1,1]){
+    c.beginPath();
+    for(let d=near;d<=3;d+=.025){
+      if(ray(a+Math.atan(side*.28/d)).d<Math.hypot(d,.28))break;
+      c.lineTo(480+side*.28*530/d,270+height*530/d);
+    }
+    c.stroke();
+  }
+  for(const d of [.5,1,2]){
+    if(d<near || ray(a).d<d)continue;
+    const v=270+height*530/d,u=.28*530/d;
+    c.setLineDash([6,6]);c.beginPath();c.moveTo(480-u,v);c.lineTo(480+u,v);c.stroke();
+    c.fillText(d+' m',488,v-6);
+  }
+  c.restore();
+}
 function draw(){
   const c=scene, height=pose==='站立'?.48:pose==='坐下'?.32:.17;
   const gradient=c.createLinearGradient(0,0,0,540);
@@ -107,21 +184,11 @@ function draw(){
     if(s>.12&&s<.34&&t!=='1'){c.fillStyle='#dedbd0';c.fillRect(i,base-h*.78,1,scale*.1)}
   }
   $('#heading').textContent='航向 '+((Math.round(a*180/PI)%360+360)%360)+'°';
+  guides(c,height);
+  if(goal)preview(goal);
   odometry();
   $('#pose').textContent=pose;
   $('#distance').textContent='前方 '+ray(a).d.toFixed(2)+' m';
-  radar.clearRect(0,0,500,500);
-  radar.strokeStyle='#99cfac55';radar.lineWidth=2;
-  for(let r=55;r<=220;r+=55){
-    radar.beginPath();radar.arc(250,250,r,0,2*PI);radar.stroke();
-  }
-  for(let i=0;i<360;i++){
-    const t=i*PI/180,r=min(220,ray(a+t).d*55);
-    const p=250+r*sin(t),q=250-r*cos(t);
-    radar.strokeStyle='#a6f57824';radar.beginPath();radar.moveTo(250,250);radar.lineTo(p,q);radar.stroke();
-    if(r<220){radar.fillStyle=r<35?'#ff836c':'#bafa6d';radar.fillRect(p-3,q-3,6,6)}
-  }
-  radar.fillStyle='#c1ff77';radar.fill(new Path2D('M250 224L269 270L250 262L231 270Z'));
   $('#ranges').innerHTML=['前','右','后','左'].map((s,i)=>{
     const t=i*PI/2;
     return '<span style="left:'+(50+36*sin(t))+'%;top:'+(50-42*cos(t))+'%">'+s+' '+ray(a+t).d.toFixed(2)+'m</span>';

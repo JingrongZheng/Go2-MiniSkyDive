@@ -24,14 +24,11 @@
 <div class="status"><b>⌁</b><strong id="state">静止</strong><span id="result" role="status">模拟器已就绪</span></div>
 </section>
 <section class="scan">
-<h3><b>◎</b> 环境感知 <code class="right">LiDAR / 360°</code></h3>
-<div class="radar"><canvas id="lidar" width="500" height="500"></canvas>
-<div id="ranges"></div></div>
-</section>
-<section class="odom">
-<h3><b>⌖</b> 里程计 <code class="right" id="total"></code></h3>
-<div class="plot"><canvas id="path"></canvas><code id="scale"></code></div>
+<h3><b>◎</b> 局部导航 <code>BEV</code><code class="right" id="total"></code><button id="zoom">放大</button></h3>
+<div class="radar"><canvas id="path" title="点击预览目标，不执行导航"></canvas><div id="ranges"></div></div>
+<div class="legend"><span>相机视场</span><span>安全边界</span><span>历史轨迹</span>每格 0.5 m</div>
 <div id="coords"></div>
+<button id="target" hidden></button>
 </section>
 <section class="drive">
 <h3><b>✥</b> 运动控制 <code class="right">单次执行</code></h3>

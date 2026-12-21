@@ -73,3 +73,20 @@ i{color:var(--lime)}
 #gestures{display:flex;gap:8px;padding:4px 10px 12px}
 #gestures button{flex:1;padding:13px 0}
 #gestures code{display:block;margin-top:6px;font-size:12px}
+.scan{grid-row:1/3}
+.scan.large{position:fixed;inset:10vh 12vw;z-index:5;box-shadow:0 0 0 100vw #03080bd9}
+#zoom,#target{font-size:13px;padding:4px 9px}
+#target{color:#ffdc78;margin:0 10px 6px}
+.radar{background:#101820;margin:0 9px 7px;border-radius:9px}
+#path{cursor:crosshair}
+#ranges{pointer-events:none}
+#ranges span{font-size:12px;padding:3px 5px}
+.legend{display:flex;justify-content:space-around;color:#bec8d1;font-size:12px}
+.legend span:before{content:'● ';color:#bef76c}
+.legend span:nth-child(2):before{color:#ffb455}
+.legend span:nth-child(3):before{color:#65d6ff}
+@media(max-width:980px){.scan.large{inset:8vh 2vw}}
+#scene{object-position:50% 100%}
+.scan{position:relative}
+#target{position:absolute;bottom:61px;align-self:center;background:#151b20}
+@media(min-width:981px){.scan.large{inset:82px calc(26vw + 110px) 25px 3vw;box-shadow:0 10px 50px #000a}}
