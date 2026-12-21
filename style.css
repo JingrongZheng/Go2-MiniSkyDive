@@ -66,3 +66,10 @@ i{color:var(--lime)}
   .actions h3,.speed h3{height:32px;min-height:32px}
   #skills button,#gears button{padding:5px 0}
 }
+#library{order:1;color:#83dbff;border-color:#39627b;background:#193142}
+#catalog{position:fixed;inset:auto auto 120px 2vw;margin:0;width:min(410px,96vw);background:#171b20;color:inherit;border:1px solid #53606c;border-radius:14px;box-shadow:0 12px 40px #0009}
+#catalog h3{padding:0 12px}
+#catalog h3 button{padding:2px 9px}
+#gestures{display:flex;gap:8px;padding:4px 10px 12px}
+#gestures button{flex:1;padding:13px 0}
+#gestures code{display:block;margin-top:6px;font-size:12px}

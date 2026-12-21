@@ -130,6 +130,8 @@ function draw(){
 function finish(message){
   if(job)cancelAnimationFrame(job.frame);
   job=null;
+  $('#catalog').hidePopover();
+  $('#gestures').querySelectorAll('button').forEach(btn=>btn.disabled=locked || pose!=='站立');
   gears.forEach(el=>el.disabled=locked);
   $('#result').textContent=message;
   const warning=taken?'遥控器已接管':locked?'运动已锁定':'';
@@ -154,6 +156,8 @@ function run(btn,label,forward,lateral,turn){
   const duration=turn ? abs(turn)*PI/180/[.35,.70][gear] :
     Math.hypot(forward,lateral)/[.15,.30][gear] || .8;
   gears.forEach(el=>el.disabled=true);
+  $('#library').disabled=true;
+  $('#catalog').hidePopover();
   job={};btn.classList.add('current');
   $('#state').textContent='执行中';
   $('#result').textContent=label;
@@ -171,6 +175,35 @@ function run(btn,label,forward,lateral,turn){
     draw();job.frame=requestAnimationFrame(step);
   }
   job.frame=requestAnimationFrame(step);
+}
+// Each phase lasts 800 ms. Gestures are stationary simulation cues.
+const gestures = [
+  ['打招呼', ['抬爪','挥爪','收爪']],
+  ['点头', ['低头','回正']],
+  ['伸懒腰', ['前腿下压','舒展','起身','回正']]
+];
+for(const [name,phases] of gestures){
+  const btn=document.createElement('button');
+  btn.textContent=name;
+  const duration=document.createElement('code');
+  duration.textContent=(phases.length*.8).toFixed(1)+' s';
+  btn.append(duration);
+  $('#gestures').append(btn);
+  btn.onclick=()=>{
+    if(job || locked || pose!=='站立')return;
+    $('#catalog').hidePopover();
+    document.querySelectorAll('#skills button,#gears button,#pad button:not(#stop)').forEach(el=>el.disabled=true);
+    $('#state').textContent='执行中';
+    const start=performance.now();
+    job={};
+    function tick(now){
+      const index=floor((now-start)/800);
+      if(index>=phases.length)return finish(name+' · 已完成');
+      $('#result').textContent=name+' · '+phases[index]+'  '+(index+1)+'/'+phases.length;
+      job.frame=requestAnimationFrame(tick);
+    }
+    tick(start);
+  };
 }
 const moves=[
   ['↶','左转 15°',0,0,-15],['↑','前进 20cm',.2],['↷','右转 15°',0,0,15],
