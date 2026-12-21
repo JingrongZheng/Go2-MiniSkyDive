@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="style.css">
 <header>
 <svg width="44" height="36" viewBox="0 0 44 36" fill="#c0fa69"><path d="M0 30 13 6h9L9 30zm14 0L27 6h9L23 30zm15 0 8-15 7 15z"/></svg>
-<strong>Go2 <span>/</span> MiniSkyDive</strong><small>模拟环境</small>
+<strong>Go2 <span>/</span> MiniSkyDive</strong><small id="link">本地模拟</small>
 <div class="right" id="mode">● AI 驾驶</div>
 <button id="take">模拟遥控器接管</button>
 <button id="lock">▣　停止并锁定</button>
@@ -24,9 +24,9 @@
 <div class="status"><b>⌁</b><strong id="state">静止</strong><span id="result" role="status">模拟器已就绪</span></div>
 </section>
 <section class="scan">
-<h3><b>◎</b> 局部导航 <code>BEV</code><code class="right" id="total"></code><button id="zoom">放大</button></h3>
+<h3><b>◎</b> 局部导航 <button id="sensor">传感器</button><code class="right" id="total"></code><button id="zoom">放大</button></h3>
 <div class="radar"><canvas id="path" title="点击预览目标，不执行导航"></canvas><div id="ranges"></div></div>
-<div class="legend"><span>相机视场</span><span>安全边界</span><span>历史轨迹</span>每格 0.5 m</div>
+<div class="legend"><span>相机视场</span><span>膨胀区</span><span>障碍</span><span>历史轨迹</span>大格 0.5 m</div>
 <div id="coords"></div>
 <button id="target" hidden></button>
 </section>
@@ -39,5 +39,5 @@
 <div id="gears"><button aria-pressed="true">慢速 <code>0.15 m/s</code></button><button aria-pressed="false">常速 <code>0.30 m/s</code></button></div></section>
 </main>
 <div id="catalog" popover><h3>动作库 <code class="right">站立时可用 · 模拟</code><button popovertarget="catalog" aria-label="关闭">×</button></h3><div id="gestures"></div></div>
-<script src="sim.js"></script>
+<script src="engine.js"></script><script src="sim.js"></script>
 </html>

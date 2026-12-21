@@ -1,18 +1,4 @@
 const $ = s => document.querySelector(s);
-const map = [
-  '111111111111',
-  '1          1',
-  '1  22   33 1',
-  '1  22   33 1',
-  '1          1',
-  '12   4   221',
-  '12       221',
-  '1  33    221',
-  '1  33   4  1',
-  '1          1',
-  '1  22  33  1',
-  '111111111111'
-];
 let x=6.5,y=8.3,a=0,pose='站立',locked=false,taken=false,job=null;
 const {sin,cos,PI,floor,min,abs}=Math;
 const scene=$('#scene').getContext('2d');
@@ -25,12 +11,25 @@ function ray(angle){
 }
 const gears = [...document.querySelectorAll('#gears button')];
 let gear = 0;
-gears.forEach((button,index)=>button.onclick=()=>{
-  if(job || locked)return;
-  gear=index;
-  gears.forEach((el,i)=>el.setAttribute('aria-pressed',i===gear));
-});
-
+gears.forEach((el,i)=>el.onclick=()=>command(i?'常速':'慢速'));
+let truth=false,cells=new Uint8Array(3600).fill(255),gridX=0,gridY=0;
+$('#sensor').onclick=()=>{
+  truth=!truth;
+  $('#sensor').textContent=truth?'真值调试':'传感器';
+  odometry();
+};
+const raster=document.createElement('canvas');
+raster.width=raster.height=60;
+const brush=raster.getContext('2d');
+function paintGrid(){
+  for(let n=0;n<3600;n++){
+    const v=cells[n];
+    brush.fillStyle=v===255?'#101820':v===254?'#fa7364':v>160?'#cb8742':v?'#825b36':'#223b42';
+    brush.fillRect(n%60,Math.floor(n/60),1,1);
+  }
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(raster,gridX/10,gridY/10,6,6);
+}
 const trail=[[x,y]], plot=$('#path'), ctx=plot.getContext('2d');
 let travel=0;
 function odometry(){
@@ -53,6 +52,8 @@ function odometry(){
   ctx.save();
   ctx.rotate(-a);
   ctx.translate(-x,-y);
+  if(!truth)paintGrid();
+  else {
   ctx.fillStyle='#223b42';
   ctx.fillRect(0,0,map[0].length,map.length);
   const obstacles=new Path2D();
@@ -64,6 +65,7 @@ function odometry(){
   ctx.stroke(obstacles);
   ctx.fillStyle='#465565';
   ctx.fill(obstacles);
+  }
   ctx.restore();
 
   // Clip the camera cone to the first hit and account for object-fit: cover.
@@ -194,108 +196,110 @@ function draw(){
     return '<span style="left:'+(50+36*sin(t))+'%;top:'+(50-42*cos(t))+'%">'+s+' '+ray(a+t).d.toFixed(2)+'m</span>';
   }).join('');
 }
-function finish(message){
-  if(job)cancelAnimationFrame(job.frame);
-  job=null;
-  $('#catalog').hidePopover();
-  $('#gestures').querySelectorAll('button').forEach(btn=>btn.disabled=locked || pose!=='站立');
-  gears.forEach(el=>el.disabled=locked);
-  $('#result').textContent=message;
-  const warning=taken?'遥控器已接管':locked?'运动已锁定':'';
+const network=location.search==='?bridge';
+const local=network?null:new Simulator();
+let socket,lastFrame=0,lastState=0,online=!network;
+function command(name){
+  if(network){
+    if(online && socket.readyState===1)socket.send(name);
+  }else{
+    local.command(name,performance.now());
+    render(local.state);
+  }
+}
+function render(s){
+  const changed=x!==s.x||y!==s.y||a!==s.a||pose!==s.pose;
+  ({x,y,a,pose,locked,taken,gear}=s);
+  job=s.action;
+  const warning=!online?'连接中断 · 请刷新':taken?'遥控器已接管':locked?'运动已锁定':'';
   $('.overlay').hidden=!warning;
   $('.overlay').textContent=warning;
   $('#mode').textContent=warning||'● AI 驾驶';
-  $('#state').textContent=warning?'暂停':'静止';
+  $('#state').textContent=warning?'暂停':job?'执行中':'静止';
+  $('#result').textContent=s.message;
   $('#take').textContent=taken?'结束接管':'模拟遥控器接管';
   $('#lock').textContent=locked?'解除锁定':'▣　停止并锁定';
-  $('#lock').disabled=taken;
-  document.querySelectorAll('#pad button,#skills button').forEach(btn=>{
-    btn.disabled=btn.id!=='stop'&&(locked||(btn.closest('#pad')&&pose!=='站立'));
-    btn.classList.remove('current');
+  $('#lock').disabled=taken||!online;
+  $('#take').disabled=!online;
+  gears.forEach((el,i)=>el.setAttribute('aria-pressed',i===gear));
+  if(job||locked)$('#catalog').hidePopover();
+  document.querySelectorAll('#pad button,#skills button,#gears button,#gestures button').forEach(btn=>{
+    btn.disabled=btn.id!=='stop'&&!!(locked||job||(btn.closest('#pad,#gestures')&&pose!=='站立'));
+    btn.classList.toggle('current',!!job&&btn.dataset.name===job);
     btn.classList.toggle('selected',btn.textContent===pose);
   });
-  draw();
+  if(changed)draw();
 }
-function run(btn,label,forward,lateral,turn){
-  if(job||locked)return;
-  const dx=forward*sin(a)+lateral*cos(a),dy=-forward*cos(a)+lateral*sin(a);
-  const start=performance.now(),sx=x,sy=y,sa=a;
-  const duration=turn ? abs(turn)*PI/180/[.35,.70][gear] :
-    Math.hypot(forward,lateral)/[.15,.30][gear] || .8;
-  gears.forEach(el=>el.disabled=true);
-  $('#library').disabled=true;
-  $('#catalog').hidePopover();
-  job={};btn.classList.add('current');
-  $('#state').textContent='执行中';
-  $('#result').textContent=label;
-  function step(now){
-    const f=min(1,(now-start)/(1000*duration));
-    const nx=sx+f*dx,ny=sy+f*dy;
-    for(const i of [-.28,.28])for(const j of [-.28,.28]){
-      if(map[floor(ny+j)][floor(nx+i)]!==' ')return finish('遇到障碍，已停止');
-    }
-    x=nx;y=ny;a=sa+f*turn*PI/180;
-    if(f===1){
-      if(btn.closest('#skills'))pose=label;
-      return finish(label+' · 已完成');
-    }
-    draw();job.frame=requestAnimationFrame(step);
-  }
-  job.frame=requestAnimationFrame(step);
-}
-// Each phase lasts 800 ms. Gestures are stationary simulation cues.
-const gestures = [
-  ['打招呼', ['抬爪','挥爪','收爪']],
-  ['点头', ['低头','回正']],
-  ['伸懒腰', ['前腿下压','舒展','起身','回正']]
-];
 for(const [name,phases] of gestures){
   const btn=document.createElement('button');
-  btn.textContent=name;
-  const duration=document.createElement('code');
-  duration.textContent=(phases.length*.8).toFixed(1)+' s';
-  btn.append(duration);
+  btn.innerHTML=name+'<code>'+(phases.length*.8).toFixed(1)+' s</code>';
+  btn.onclick=()=>command(name);
   $('#gestures').append(btn);
-  btn.onclick=()=>{
-    if(job || locked || pose!=='站立')return;
-    $('#catalog').hidePopover();
-    document.querySelectorAll('#skills button,#gears button,#pad button:not(#stop)').forEach(el=>el.disabled=true);
-    $('#state').textContent='执行中';
-    const start=performance.now();
-    job={};
-    function tick(now){
-      const index=floor((now-start)/800);
-      if(index>=phases.length)return finish(name+' · 已完成');
-      $('#result').textContent=name+' · '+phases[index]+'  '+(index+1)+'/'+phases.length;
-      job.frame=requestAnimationFrame(tick);
-    }
-    tick(start);
-  };
 }
-const moves=[
-  ['↶','左转 15°',0,0,-15],['↑','前进 20cm',.2],['↷','右转 15°',0,0,15],
-  ['←','左移 20cm',0,-.2],['■','停止'],['→','右移 20cm',0,.2],
-  ['↰','左转 90°',0,0,-90],['↓','后退 10cm',-.1],['↱','右转 90°',0,0,90]
-];
 for(const [icon,label,f=0,l=0,t=0] of moves.concat(['站立','坐下','趴下'].map(s=>['',s]))){
   const btn=document.createElement('button');
   btn.innerHTML=(icon?'<em>'+icon+'</em>':'')+label;
   if(abs(t)===90)btn.firstChild.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:scaleX('+(-t/90)+')"><path d="M19 22V8H4m6-6L4 8l6 6"/></svg>';
   if(label==='停止')btn.id='stop';
-  btn.onclick=()=>btn.id?finish('已停止'):run(btn,label,f,l,t);
+  btn.dataset.name=label;btn.onclick=()=>command(label);
   $(icon?'#pad':'#skills').append(btn);
 }
-$('#take').onclick=()=>{
-  taken=!taken;locked=true;
-  finish(taken?'自动动作已取消':'接管结束，请手动解除锁定');
-};
-$('#lock').onclick=()=>{
-  locked=!locked;finish(locked?'自动动作已取消':'已解锁');
-};
+$('#take').onclick=()=>command(taken?'释放':'接管');
+$('#lock').onclick=()=>command(locked?'解锁':'锁定');
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('.feed').requestFullscreen();
 document.onkeydown=e=>{
-  if(e.code==='Space'){e.preventDefault();finish('已停止')}
+  if(e.code==='Space'){e.preventDefault();command('停止')}
 };
-document.onvisibilitychange=()=>{if(document.hidden&&job)finish('页面隐藏，已停止')};
+document.onvisibilitychange=()=>{if(document.hidden)command('停止')};
 setInterval(()=>$('time').textContent=new Date().toTimeString().slice(0,8),500);
-finish('模拟器已就绪');
+function receive(grid,s){
+  cells=grid;
+  gridX=origin(s.x);gridY=origin(s.y);
+  lastFrame=performance.now();
+  odometry();
+}
+draw();
+if(local){
+  render(local.state);
+  const update=()=>receive(local.frame(performance.now()),local.state);
+  update();
+  setInterval(update,100);
+  setInterval(()=>{
+    if(local.task){
+      local.step(performance.now());
+      render(local.state);
+    }
+  },50);
+}else{
+  $('#link').textContent='网络模拟';
+  render({x,y,a,pose,locked:true,gear:0,message:'等待模拟服务'});
+  socket=new WebSocket('ws://'+location.host+'/sim');
+  socket.binaryType='arraybuffer';
+  let pending,fail=false;
+  function disconnect(){
+    fail=true;online=false;
+    clearInterval(timer);
+    socket.close();
+    render({x,y,a,pose,locked:true,gear,message:'已断开，不自动恢复'});
+  }
+  const timer=setInterval(()=>{
+    if(socket.readyState!==1)return;
+    const now=performance.now();
+    if(now-lastFrame>800||now-lastState>800)return disconnect();
+    socket.send('ping');
+  },100);
+  socket.onopen=()=>{lastFrame=lastState=performance.now()};
+  socket.onclose=disconnect;
+  socket.onmessage=({data})=>{
+    if(fail||data==='pong')return;
+    if(typeof data==='string'){
+      pending=JSON.parse(data);
+      lastState=performance.now();
+      if(online)render(pending);
+    }else{
+      if(!pending||data.byteLength!==3600)return disconnect();
+      if(!online){online=true;render(pending)}
+      receive(new Uint8Array(data),pending);
+    }
+  };
+}
