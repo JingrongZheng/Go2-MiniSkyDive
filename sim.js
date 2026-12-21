@@ -1,0 +1,149 @@
+const $ = s => document.querySelector(s);
+const map = [
+  '111111111111',
+  '1          1',
+  '1  22   33 1',
+  '1  22   33 1',
+  '1          1',
+  '12   4   221',
+  '12       221',
+  '1  33    221',
+  '1  33   4  1',
+  '1          1',
+  '1  22  33  1',
+  '111111111111'
+];
+let x=6.5,y=8.3,a=0,pose='站立',locked=false,taken=false,job=null;
+const {sin,cos,PI,floor,min,abs}=Math;
+const scene=$('#scene').getContext('2d'), radar=$('#lidar').getContext('2d');
+function ray(angle){
+  const dx=sin(angle),dy=-cos(angle);
+  for(let d=.01;d<20;d+=.01){
+    const u=x+d*dx,v=y+d*dy,t=map[floor(v)]?.[floor(u)];
+    if(t!==' ') return {d,t,side:abs(u-Math.round(u))<.01,u,v};
+  }
+}
+function draw(){
+  const c=scene, height=pose==='站立'?.48:pose==='坐下'?.32:.17;
+  const gradient=c.createLinearGradient(0,0,0,540);
+  ['#27333d','#96acb5','#cbd7df','#858b8f','#45494e'].forEach((color,i)=>gradient.addColorStop(i/4,color));
+  c.fillStyle=gradient;c.fillRect(0,0,960,540);
+  // Project the floor joints, safety stripes and overhead lighting in world coordinates.
+  for(let row=1;row<=270;row++){
+    for(const ceiling of [false,true]){
+      const depth=(ceiling?3-height:height)*530/row;
+      if(depth>16)continue;
+      for(let col=0;col<960;col+=2){
+        const offset=(col-480)*depth/530;
+        const u=x+depth*sin(a)+offset*cos(a),v=y-depth*cos(a)+offset*sin(a);
+        const line=abs(u-Math.round(u))<.008||abs(v-Math.round(v))<.008;
+        const color=ceiling?(abs(u%2-.5)<.07&&v%2<1.45?'#f4ffff':line?'#283542':null):
+          abs(abs(u-6.5)-1.2)<.045?'#eaae43':line?'#424950':null;
+        if(color){c.fillStyle=color;c.fillRect(col,270+(ceiling?-row:row),2,1)}
+      }
+    }
+  }
+  for(let i=0;i<960;i++){
+    const theta=Math.atan((i-480)/530);
+    const {d,t,u,v,side}=ray(a+theta);
+    const scale=530/(d*cos(theta)),base=270+height*scale;
+    const h=scale*[0,3,1.85,1.85,.83][t],s=(side?v:u)%1;
+    c.fillStyle=['','#9caab7','#32648b','#c25c31','#c6945d'][t];
+    c.fillRect(i,base-h,1,h);
+    c.fillStyle='rgba(8,16,24,'+min(.75,d*.045+(side?.2:0))+')';
+    c.fillRect(i,base-h,1,h);
+    c.fillStyle='#09121b55';
+    if(s<.025||s>.975||t!=='4'&&s*9%1<.23)c.fillRect(i,base-h,1,h);
+    for(const f of [0,.06,.94])c.fillRect(i,base-h+f*h,1,.034*h);
+    if(t==='4')c.fillRect(i,base-h+s*h*.94,1,h*.06);
+    if(t==='1') {c.fillStyle='#23415b';c.fillRect(i,base-scale,1,scale)}
+    if(s>.12&&s<.34&&t!=='1'){c.fillStyle='#dedbd0';c.fillRect(i,base-h*.78,1,scale*.1)}
+  }
+  $('#heading').textContent='航向 '+((Math.round(a*180/PI)%360+360)%360)+'°';
+  $('#pose').textContent=pose;
+  $('#distance').textContent='前方 '+ray(a).d.toFixed(2)+' m';
+  radar.clearRect(0,0,500,500);
+  radar.strokeStyle='#99cfac55';radar.lineWidth=2;
+  for(let r=55;r<=220;r+=55){
+    radar.beginPath();radar.arc(250,250,r,0,2*PI);radar.stroke();
+  }
+  for(let i=0;i<360;i++){
+    const t=i*PI/180,r=min(220,ray(a+t).d*55);
+    const p=250+r*sin(t),q=250-r*cos(t);
+    radar.strokeStyle='#a6f57824';radar.beginPath();radar.moveTo(250,250);radar.lineTo(p,q);radar.stroke();
+    if(r<220){radar.fillStyle=r<35?'#ff836c':'#bafa6d';radar.fillRect(p-3,q-3,6,6)}
+  }
+  radar.fillStyle='#c1ff77';radar.fill(new Path2D('M250 224L269 270L250 262L231 270Z'));
+  $('#ranges').innerHTML=['前','右','后','左'].map((s,i)=>{
+    const t=i*PI/2;
+    return '<span style="left:'+(50+36*sin(t))+'%;top:'+(50-42*cos(t))+'%">'+s+' '+ray(a+t).d.toFixed(2)+'m</span>';
+  }).join('');
+}
+function finish(message){
+  if(job)cancelAnimationFrame(job.frame);
+  job=null;
+  $('#result').textContent=message;
+  const warning=taken?'遥控器已接管':locked?'运动已锁定':'';
+  $('.overlay').hidden=!warning;
+  $('.overlay').textContent=warning;
+  $('#mode').textContent=warning||'● AI 驾驶';
+  $('#state').textContent=warning?'暂停':'静止';
+  $('#take').textContent=taken?'结束接管':'模拟遥控器接管';
+  $('#lock').textContent=locked?'解除锁定':'▣　停止并锁定';
+  $('#lock').disabled=taken;
+  document.querySelectorAll('#pad button,#skills button').forEach(btn=>{
+    btn.disabled=btn.id!=='stop'&&(locked||(btn.closest('#pad')&&pose!=='站立'));
+    btn.classList.remove('current');
+    btn.classList.toggle('selected',btn.textContent===pose);
+  });
+  draw();
+}
+function run(btn,label,forward,lateral,turn){
+  if(job||locked)return;
+  const dx=forward*sin(a)+lateral*cos(a),dy=-forward*cos(a)+lateral*sin(a);
+  const start=performance.now(),sx=x,sy=y,sa=a;
+  job={};btn.classList.add('current');
+  $('#state').textContent='执行中';
+  $('#result').textContent=label;
+  function step(now){
+    const f=min(1,(now-start)/800);
+    const nx=sx+f*dx,ny=sy+f*dy;
+    for(const i of [-.28,.28])for(const j of [-.28,.28]){
+      if(map[floor(ny+j)][floor(nx+i)]!==' ')return finish('遇到障碍，已停止');
+    }
+    x=nx;y=ny;a=sa+f*turn*PI/180;
+    if(f===1){
+      if(btn.closest('#skills'))pose=label;
+      return finish(label+' · 已完成');
+    }
+    draw();job.frame=requestAnimationFrame(step);
+  }
+  job.frame=requestAnimationFrame(step);
+}
+const moves=[
+  ['↶','左转 15°',0,0,-15],['↑','前进 20cm',.2],['↷','右转 15°',0,0,15],
+  ['←','左移 20cm',0,-.2],['■','停止'],['→','右移 20cm',0,.2],
+  ['↰','左转 90°',0,0,-90],['↓','后退 10cm',-.1],['↱','右转 90°',0,0,90]
+];
+for(const [icon,label,f=0,l=0,t=0] of moves.concat(['站立','坐下','趴下'].map(s=>['',s]))){
+  const btn=document.createElement('button');
+  btn.innerHTML=(icon?'<em>'+icon+'</em>':'')+label;
+  if(abs(t)===90)btn.firstChild.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:scaleX('+(-t/90)+')"><path d="M19 22V8H4m6-6L4 8l6 6"/></svg>';
+  if(label==='停止')btn.id='stop';
+  btn.onclick=()=>btn.id?finish('已停止'):run(btn,label,f,l,t);
+  $(icon?'#pad':'#skills').append(btn);
+}
+$('#take').onclick=()=>{
+  taken=!taken;locked=true;
+  finish(taken?'自动动作已取消':'接管结束，请手动解除锁定');
+};
+$('#lock').onclick=()=>{
+  locked=!locked;finish(locked?'自动动作已取消':'已解锁');
+};
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('.feed').requestFullscreen();
+document.onkeydown=e=>{
+  if(e.code==='Space'){e.preventDefault();finish('已停止')}
+};
+document.onvisibilitychange=()=>{if(document.hidden&&job)finish('页面隐藏，已停止')};
+setInterval(()=>$('time').textContent=new Date().toTimeString().slice(0,8),500);
+finish('模拟器已就绪');

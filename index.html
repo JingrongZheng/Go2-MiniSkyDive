@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go2 · MiniSkyDive</title>
+<link rel="stylesheet" href="style.css">
+<header>
+<svg width="44" height="36" viewBox="0 0 44 36" fill="#c0fa69"><path d="M0 30 13 6h9L9 30zm14 0L27 6h9L23 30zm15 0 8-15 7 15z"/></svg>
+<strong>Go2 <span>/</span> MiniSkyDive</strong><small>模拟环境</small>
+<div class="right" id="mode">● AI 驾驶</div>
+<button id="take">模拟遥控器接管</button>
+<button id="lock">▣　停止并锁定</button>
+</header>
+<main>
+<section class="feed">
+<h3><b>◉</b> 前视相机 <code>CAM 01</code><time class="right"></time><button id="expand" title="切换全屏">⛶</button></h3>
+<div class="view">
+<canvas id="scene" width="960" height="540"></canvas>
+<div class="hud"><i>● SIM</i><span id="heading"></span></div>
+<div class="cross">＋</div>
+<div class="overlay" hidden></div>
+<div class="bottom"><span id="distance"></span><span id="pose">站立</span></div>
+</div>
+<div class="status"><b>⌁</b><strong id="state">静止</strong><span id="result" role="status">模拟器已就绪</span></div>
+</section>
+<section class="scan">
+<h3><b>◎</b> 环境感知 <code class="right">LiDAR / 360°</code></h3>
+<div class="radar"><canvas id="lidar" width="500" height="500"></canvas>
+<div id="ranges"></div></div>
+</section>
+<section class="drive">
+<h3><b>✥</b> 运动控制 <code class="right">单次执行</code></h3>
+<div id="pad"></div>
+</section>
+<section class="actions"><h3><b>◇</b> 姿态动作</h3><div id="skills"></div></section>
+</main>
+<script src="sim.js"></script>
+</html>
