@@ -4,9 +4,51 @@
 
 ## 可直接交给本地 Agent 的任务
 
-在 Windows 上完成 MiniSkydive 的安装检查、模拟控制台键盘测试和 NX 原生前摄只读预览。先检查已安装的程序和 SSH 配置，优先复用。用户自行接入模型，缺少模型时独立完成预览与浏览器测试。仅对模拟页面做键鼠动作测试。按下文记录实测、失败原因与未测项。当前授权限于只读真机联调，后续开发计划不代表授权操作机器人。
+切换系统后，原板端 Agent 将离线。由你在 Windows 本地执行桌面操作，并通过 PowerShell 的 SSH 和 SCP 兼管 Jetson NX，无需等待另一位 Agent。请在 Windows 上完成 MiniSkydive 的安装检查、模拟控制台键盘测试和 NX 原生前摄只读预览。先检查已安装的程序和 SSH 配置，优先复用。用户自行接入模型，缺少模型时独立完成预览与浏览器测试。仅对模拟页面做键鼠动作测试。按下文记录实测、失败原因与未测项。当前授权限于只读真机联调，后续开发计划不代表授权操作机器人。
 
 **真机禁止下发运动、姿态、表演、导航或解锁指令。** 不删除或修改接管和导航取消文件，不启动 MPPI，不停止现有对话或安全服务，不覆盖系统 OpenCV/ROS，不修改原交互智能项目。仪表盘显示未接管也不等于允许运动。不要将凭据、内网地址、现场图像或原始交接包提交到 Git。
+
+## Windows 兼管 NX
+
+先在 PowerShell 检查 OpenSSH 和本地已有别名。无线地址可能随 DHCP 变化，有线直连时使用板端有线地址。实际地址仅保存在本机。SSH 不通时继续 Windows 安装与模拟器验证，报告具体错误。
+
+```powershell
+Get-Command ssh, scp, ssh-keygen
+ssh -G go2 | Select-String '^(hostname|user|port) '
+```
+
+若没有合适别名，在 `$HOME\.ssh\config` 中合并下列配置，替换占位符。保留已有配置，别名冲突时另选名称。先核对主机指纹，再登录。
+
+```sshconfig
+Host go2
+    HostName <当前 NX 地址>
+    User unitree
+    ServerAliveInterval 15
+    ServerAliveCountMax 3
+```
+
+优先复用当前用户已获授权的密钥和 ssh-agent。若需要新增密钥认证，经用户确认后用 ssh-keygen 创建独立的带口令 Ed25519 密钥，避免覆盖已有文件。只把公钥追加到 NX 对应用户的 authorized_keys，私钥留在 Windows。密码或口令由用户在本机交互输入。不要关闭主机密钥检查。以下只读命令可验证非交互登录和项目状态。
+
+```powershell
+ssh -o BatchMode=yes go2 'uname -m && cd ~/Go2-MiniSkyDive && git status -sb && git rev-parse HEAD'
+```
+
+### NX 无公网时同步代码
+
+当前前摄验收无需同步。后续需要更新时，在 Windows 仓库根目录先检查两端分支、提交和工作区。两端均为干净 main 时，Windows 执行 `git pull --ff-only origin main`。有改动或分叉时保留现场并报告，不强制覆盖。以下命令逐条执行，任何一步失败即停止同步。
+
+```powershell
+$bundle = "go2-$([guid]::NewGuid()).bundle"
+git bundle create "$env:TEMP\$bundle" refs/heads/main
+scp "$env:TEMP\$bundle" "go2:$bundle"
+ssh go2 "cd ~/Go2-MiniSkyDive && git bundle verify ~/$bundle && git fetch ~/$bundle refs/heads/main && git log --oneline HEAD..FETCH_HEAD"
+```
+
+复核待更新提交，确认仍在干净的 main 分支，再执行下列命令。核对与 Windows 的 `git rev-parse main` 一致。该方式只传输 Git 已提交的 main 历史，不复制未跟踪文件、环境或凭据文件。不要用目录镜像覆盖 NX 上的 .git。
+
+```powershell
+ssh go2 'cd ~/Go2-MiniSkyDive && git merge --ff-only FETCH_HEAD && git rev-parse HEAD'
+```
 
 ## 三个独立入口
 
@@ -19,7 +61,7 @@
 ### Windows 联调流程
 
 1. 使用 [MiniSkydive 官方 Windows 指南](https://github.com/MiG-NJU/MiniSkydive/blob/main/docs/windows.zh-CN.md) 与 [官方发布页](https://github.com/MiG-NJU/MiniSkydive/releases)。检查安装版本、电脑麦克风、扬声器及屏幕感知。配置模型由用户负责。共享屏幕前关闭含凭据的窗口。真机预览只需要 Edge/Chrome 和 OpenSSH。
-2. 在 PowerShell 输入用户确认的 SSH 目标。无线 DHCP 地址可能变动。首次连接通过可信渠道核对主机指纹。先确认 4174 未被其他程序占用。
+2. 在 PowerShell 输入已验证的别名 go2 或用户确认的 SSH 目标。无线 DHCP 地址可能变动。首次连接通过可信渠道核对主机指纹。先确认 4174 未被其他程序占用。
 
 ```powershell
 $nx = Read-Host 'NX SSH destination (user@host)'
