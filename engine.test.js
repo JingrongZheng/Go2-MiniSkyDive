@@ -100,3 +100,36 @@ test('keyboard taps use the same distance and angle at both speeds',()=>{
     }
   }
 });
+
+test('navigation rejects unknown, inflated, occupied and stale goals',()=>{
+  const r=new Simulator();
+  const grid=r.frame(0);
+  for(const cost of [255,115,254]){
+    const n=grid.indexOf(cost);
+    assert.ok(n>=0);
+    const u=(r.latest.left+n%60+.5)/10,v=(r.latest.top+Math.floor(n/60)+.5)/10;
+    r.command('导航:'+u+':'+v,10);
+    assert.ok(!r.task);
+    assert.match(r.state.message,/拒绝导航/);
+  }
+  r.command('导航:6.5:7.3',500);
+  assert.equal(r.state.message,'地图过期');
+});
+
+test('navigation arrives, cancels and never resumes on takeover release',()=>{
+  const r=new Simulator();
+  r.frame(0);
+  r.command('导航:6.5:8',0);
+  for(let t=50;t<=1100;t+=50){r.frame(t);r.step(t)}
+  assert.equal(r.state.message,'已到达');
+  for(const cmd of ['停止','取消导航','接管']){
+    r.command('导航:6.5:7.3',1150);
+    assert.ok(r.task.nav);
+    r.command('点按:W',1160);
+    assert.ok(r.task.nav);
+    r.command(cmd,1170);
+    assert.ok(!r.task);
+  }
+  r.command('释放',1200);
+  assert.ok(r.state.locked&&!r.task);
+});

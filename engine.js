@@ -79,6 +79,50 @@ function scan({x,y,a}){
   return beams;
 }
 
+// World-aligned cells. Only observed, zero-cost cells may be traversed.
+function costAt(data,left,top,x,y){
+  const i=cell(x)-left,j=cell(y)-top;
+  return i>=0&&i<60&&j>=0&&j<60?data[j*60+i]:255;
+}
+function rejection(cost){
+  if(cost===255)return '未知区域';
+  if(cost===254)return '障碍物';
+  return cost?'安全膨胀区':'';
+}
+
+// Simulator only: find a free path, then select the furthest visible waypoint.
+function waypoint(grid,s,goal){
+  const {data,left,top}=grid;
+  const free=(x,y)=>costAt(data,left,top,x,y)===0;
+  if(!free(s.x,s.y)||!free(goal.x,goal.y))return null;
+  function visible(x,y){
+    const steps=Math.ceil(Math.hypot(x-s.x,y-s.y)/.02);
+    for(let k=1;k<steps;k++){
+      if(!free(s.x+(x-s.x)*k/steps,s.y+(y-s.y)*k/steps))return false;
+    }
+    return true;
+  }
+  if(visible(goal.x,goal.y))return goal;
+  const index=p=>(cell(p.y)-top)*60+cell(p.x)-left;
+  const start=index(s),end=index(goal),queue=[start];
+  const prev=new Int16Array(3600).fill(-1);
+  prev[start]=start;
+  for(let k=0;k<queue.length&&prev[end]<0;k++){
+    const n=queue[k];
+    for(const m of [n-60,n+60,n-1,n+1]){
+      if(Math.abs(m%60-n%60)>1||data[m]!==0||prev[m]!==-1)continue;
+      prev[m]=n;
+      queue.push(m);
+    }
+  }
+  if(prev[end]<0)return null;
+  for(let n=end;n!==start;n=prev[n]){
+    const x=(left+n%60+.5)/10,y=(top+Math.floor(n/60)+.5)/10;
+    if(visible(x,y))return {x,y};
+  }
+  return null;
+}
+
 class Simulator {
   state={x:6.5,y:8.3,a:0,pose:'站立',gear:0,locked:false,taken:false,
     action:'',message:'模拟器已就绪'};
@@ -97,7 +141,26 @@ class Simulator {
       return;
     }
     if(this.task?.phases)return;
+    if(name==='停止'&&this.task?.nav)return this.stop('导航已取消');
     if(name==='停止')return this.stop('已停止');
+    if(name==='取消导航'){
+      if(this.task?.nav)this.stop('导航已取消');
+      return;
+    }
+    if(name.startsWith('导航:')){
+      if(s.locked||this.task||s.pose!=='站立')return;
+      const [,u,v]=name.split(':');
+      const nav={x:Number(u),y:Number(v)};
+      const g=this.latest;
+      if(!g||now-g.time>400)return this.stop('地图过期');
+      const reason=rejection(costAt(g.data,g.left,g.top,nav.x,nav.y));
+      if(reason)return this.stop('拒绝导航 · '+reason);
+      if(Math.hypot(nav.x-s.x,nav.y-s.y)<.05)return this.stop('已到达');
+      if(!waypoint(g,s,nav))return this.stop('导航受阻');
+      this.task={nav,start:now,last:now};
+      s.action='导航';s.message='导航中';
+      return;
+    }
     if(name==='接管'||name==='释放'||name==='锁定'){
       s.locked=true;
       if(name!=='锁定')s.taken=name==='接管';
@@ -150,6 +213,28 @@ class Simulator {
   step(now){
     const p=this.task,s=this.state;
     if(!p)return;
+    if(p.nav){
+      if(now-this.latest.time>400)return this.stop('导航中止 · 地图过期');
+      if(now-p.start>45000)return this.stop('导航超时');
+      const point=waypoint(this.latest,s,p.nav);
+      if(!point)return this.stop('导航受阻');
+      const dt=Math.min(.1,(now-p.last)/1000);
+      p.last=now;
+      const dx=point.x-s.x,dy=point.y-s.y;
+      const error=Math.atan2(dx,-dy)-s.a;
+      const turn=Math.atan2(Math.sin(error),Math.cos(error));
+      s.a+=Math.sign(turn)*Math.min(Math.abs(turn),.5*dt);
+      if(Math.abs(turn)>.08)return;
+      const d=Math.min(.30*dt,Math.hypot(dx,dy));
+      const x=s.x+d*Math.sin(s.a),y=s.y-d*Math.cos(s.a);
+      if(costAt(this.latest.data,this.latest.left,this.latest.top,x,y)!==0)
+        return this.stop('导航受阻');
+      for(const i of [-.28,.28])for(const j of [-.28,.28])
+        if(!freeAt(x+i,y+j))return this.stop('导航受阻');
+      s.x=x;s.y=y;
+      if(Math.hypot(p.nav.x-x,p.nav.y-y)<.05)this.stop('已到达');
+      return;
+    }
     if(p.drive){
       const end=Math.min(now,p.until);
       while(p.last<end){
@@ -175,7 +260,9 @@ class Simulator {
   }
   frame(now){
     const {x,y}=this.state;
-    return this.grid.update(x,y,now,scan(this.state));
+    const data=this.grid.update(x,y,now,scan(this.state));
+    this.latest={data,left:origin(x),top:origin(y),time:now};
+    return data;
   }
 }
 if(typeof module!=='undefined')module.exports={Simulator,Costmap};

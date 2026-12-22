@@ -95,28 +95,25 @@ function odometry(){
   ctx.strokeStyle='#65d6ff';ctx.lineWidth=3/unit;ctx.stroke();
   ctx.fillStyle='#65d6ff';
   ctx.beginPath();ctx.arc(ox,oy,4/unit,0,2*PI);ctx.fill();
-  if(goal){
-    ctx.strokeStyle='#ffdf70';
-    ctx.beginPath();ctx.arc(...goal,.13,0,2*PI);ctx.stroke();
-  }
   ctx.restore();
   ctx.fillStyle='#101820aa';ctx.fillRect(-.28,-.28,.56,.56);
   ctx.fillStyle='#bef76c';
   ctx.fill(new Path2D('M0 -.26L.21 .2L0 .12L-.21 .2Z'));
 }
-let unit,goal;
-function preview(point){
-  goal=point;
-  $('#target').hidden=!goal;
-  if(goal)$('#target').textContent='仅预览 · 距目标 '+Math.hypot(goal[0]-x,goal[1]-y).toFixed(2)+' m · 清除 ×';
-}
+let unit;
 plot.onclick=e=>{
+  if(!online||locked||job||held||pose!=='站立')return;
   const r=(e.offsetX-plot.clientWidth/2)/unit;
   const f=(plot.clientHeight/2-e.offsetY)/unit;
-  preview([x+r*cos(a)+f*sin(a),y+r*sin(a)-f*cos(a)]);
-  odometry();
+  const u=x+r*cos(a)+f*sin(a),v=y+r*sin(a)-f*cos(a);
+  const reason=truth?'真值调试仅查看':performance.now()-lastFrame>400?'地图过期':
+    rejection(costAt(cells,gridX,gridY,u,v));
+  if(reason){
+    $('#navStatus').textContent=reason;
+    return;
+  }
+  command('导航:'+u+':'+v);
 };
-$('#target').onclick=()=>{preview(null);odometry()};
 function toggleMap(){
   $('#zoom').textContent=$('.scan').classList.toggle('large')?'收起':'放大';
 }
@@ -187,7 +184,7 @@ function draw(){
   }
   $('#heading').textContent='航向 '+((Math.round(a*180/PI)%360+360)%360)+'°';
   guides(c,height);
-  if(goal)preview(goal);
+
   odometry();
   $('#pose').textContent=pose;
   $('#distance').textContent='前方 '+ray(a).d.toFixed(2)+' m';
@@ -199,7 +196,13 @@ function draw(){
 const network=location.search==='?bridge';
 const local=network?null:new Simulator();
 let socket,lastFrame=0,lastState=0,online=!network;
-let held=null;
+let held=null,pendingKey=null;
+function drive(name){
+  if(job==='导航'){
+    pendingKey=name;
+    command('取消导航');
+  }else command(name);
+}
 function clearHold(){
   if(!held)return;
   clearInterval(held.timer);
@@ -209,10 +212,10 @@ function release(){
   if(!held)return;
   const active=held.active;
   clearHold();
-  if(active)command('松开');
+  if(active){pendingKey=null;command('松开')}
 }
 function command(name){
-  if(['停止','锁定','接管'].includes(name))clearHold();
+  if(['停止','锁定','接管'].includes(name)){pendingKey=null;clearHold()}
   if(network){
     if(online && socket.readyState===1)socket.send(name);
   }else{
@@ -223,8 +226,21 @@ function command(name){
 function render(s){
   const changed=x!==s.x||y!==s.y||a!==s.a||pose!==s.pose;
   ({x,y,a,pose,locked,taken,gear}=s);
+  const wasNavigating=job==='导航';
   job=s.action;
-  if(locked||!online||(!job&&held?.active&&performance.now()-held.start>200))clearHold();
+  if(wasNavigating||job==='导航'||locked||job||s.message.startsWith('拒绝导航')||s.message==='导航受阻')
+    $('#navStatus').textContent=locked?'已锁定':job==='导航'?'导航中':job?'运动中':s.message;
+  else if($('#navStatus').textContent==='已锁定'||$('#navStatus').textContent==='运动中')
+    $('#navStatus').textContent='单击导航';
+  if(pendingKey && !job){
+    const next=pendingKey;
+    pendingKey=null;
+    if(!locked && online && ['导航已取消','已到达'].includes(s.message)){
+      command(next);
+      if(local)return;
+    }
+  }
+  if(locked||!online||(!job&&!pendingKey&&held?.active&&performance.now()-held.start>200))clearHold();
   const warning=online&&locked&&job?(taken?'已接管':'已锁定')+' · 表演仍在执行':!online?'连接中断 · 请刷新':taken?'遥控器已接管':locked?'运动已锁定':'';
   $('.overlay').hidden=!warning;
   $('.overlay').textContent=warning;
@@ -266,7 +282,7 @@ function begin(key,id){
   input.timer=setTimeout(()=>{
     input.active=true;
     input.timer=setInterval(()=>command('续按'),100);
-    command('按住:'+key);
+    drive('按住:'+key);
   },160);
 }
 window.addEventListener('blur',release);
@@ -274,15 +290,16 @@ document.onkeyup=e=>{
   if(held?.id!==e.code)return;
   const tap=!held.active;
   release();
-  if(tap)command('点按:'+e.code.slice(-1));
+  if(tap)drive('点按:'+e.code.slice(-1));
 };
 document.onkeydown=e=>{
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
   const key=e.code.slice(-1);
   if(e.code==='Key'+key && directions[key] && !locked && pose==='站立'){
-    if(job&&!held)return;
+    if(job&&job!=='导航'&&!held)return;
+    if(job==='导航' && !e.shiftKey)command('取消导航');
     release();
-    if(e.shiftKey)command('定时:'+key);
+    if(e.shiftKey)drive('定时:'+key);
     else begin(key,e.code);
   }
   if(e.code==='Space'){e.preventDefault();command('停止')}
