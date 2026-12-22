@@ -18,6 +18,8 @@
 <canvas id="scene" width="960" height="540"></canvas>
 <div class="hud"><i>● SIM</i><span id="heading"></span></div>
 <div class="cross">＋</div>
+<canvas id="selection" width="960" height="540" aria-label="单击测距 · 框选松开即导航"></canvas>
+<output id="measure" aria-live="polite">RGB-D · 单击测距 · 框选松开即导航</output>
 <div class="overlay" hidden></div>
 <div class="bottom"><span id="distance"></span><span id="pose">站立</span></div>
 </div>
@@ -41,5 +43,5 @@
 <div id="gears"><button aria-pressed="true">慢速 <code>0.15 m/s</code></button><button aria-pressed="false">常速 <code>0.30 m/s</code></button></div></section>
 </main>
 <div id="catalog" popover><h3>动作库 <code class="right">站立时可用 · 模拟</code><button popovertarget="catalog" aria-label="关闭">×</button></h3><div id="gestures"></div></div>
-<script src="engine.js"></script><script src="sim.js"></script>
+<script src="engine.js"></script><script src="rgbd.js"></script><script src="sim.js"></script>
 </html>

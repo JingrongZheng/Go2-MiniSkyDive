@@ -2,7 +2,42 @@
 
 [Windows 本地 Agent 交接与只读验收](docs/WINDOWS_HANDOFF.md)
 
-面向 MiniSkydive 的单次动作控制台原型。支持离线浏览器模拟和独立 Node.js 网络模拟，不连接真机、Pi Agent 或模型。
+面向人类和 GUI Agent 的机器人控制台。默认入口运行离线浏览器模拟或独立 Node.js 网络模拟。真机控制桥位于 robot_bridge，需单独部署。
+
+## 系统架构
+
+```text
+                  Human / AI Agent
+                         │
+                         ▼
+                   GUI Console
+                         │
+                         ▼
+                  ControlManager
+                         │
+       ┌─────────────────┼─────────────────┐
+       ▼                 ▼                 ▼
+ DriveExecutor     ActionExecutor    NavigationExecutor
+       │                 │                 │
+       └─────────────────┼─────────────────┘
+                         ▼
+                  Robot / Simulator
+                         │
+       ┌─────────┬───────┴────────┬─────────┐
+       ▼         ▼                ▼         ▼
+     RGBD      Pose            Costmap    RobotState
+    Provider  Provider         Provider   Provider
+       │         │                │         │
+       └─────────┴────────────────┴─────────┘
+                         │
+                  统一感知与状态反馈
+                         │
+                  返回 Core / GUI
+```
+
+Provider 提供观测，Core 负责目标计算与控制权协调，Executor 执行任务。基础姿态和扩展动作共用 ActionExecutor。停稳由 RobotStateProvider 报告，ControlManager 据此决定是否允许切换任务。独立的 SafetySupervisor 是真机架构要求，图中省略了这条监督路径。
+
+[RGB-D 操作与重构验收清单](docs/RGBD_NAV_TODO.md)
 
 ![模拟控制台](preview.png)
 

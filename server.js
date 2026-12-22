@@ -2,7 +2,7 @@ const http=require('node:http');
 const fs=require('node:fs');
 const {WebSocketServer}=require('ws');
 const {Simulator}=require('./engine');
-const types={'/':'text/html','/sim.js':'text/javascript','/engine.js':'text/javascript','/style.css':'text/css'};
+const types={'/':'text/html','/rgbd.js':'text/javascript','/sim.js':'text/javascript','/engine.js':'text/javascript','/style.css':'text/css'};
 const server=http.createServer((req,res)=>{
   if(req.url==='/?bridge')req.url='/';
   if(!Object.hasOwn(types,req.url)){res.writeHead(404).end();return}

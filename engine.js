@@ -90,6 +90,24 @@ function rejection(cost){
   return cost?'安全膨胀区':'';
 }
 
+// Inflation already covers the robot. Keep the entire arrival tolerance clear.
+const arrivalRadius=.05;
+function goalRejection({data,left,top},x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return '目标无效';
+  const center=rejection(costAt(data,left,top,x,y));
+  if(center)return center;
+  const u=x*10-left,v=y*10-top,r=arrivalRadius*10;
+  for(let j=Math.floor(v-r);j<=Math.floor(v+r);j++){
+    for(let i=Math.floor(u-r);i<=Math.floor(u+r);i++){
+      const dx=Math.max(i-u,0,u-i-1),dy=Math.max(j-v,0,v-j-1);
+      if(dx*dx+dy*dy>=r*r)continue;
+      const cost=i<0||i>=60||j<0||j>=60?255:data[j*60+i];
+      if(cost!==0)return '落点过近 · '+rejection(cost);
+    }
+  }
+  return '';
+}
+
 // Simulator only: find a free path, then select the furthest visible waypoint.
 function waypoint(grid,s,goal){
   const {data,left,top}=grid;
@@ -153,9 +171,9 @@ class Simulator {
       const nav={x:Number(u),y:Number(v)};
       const g=this.latest;
       if(!g||now-g.time>400)return this.stop('地图过期');
-      const reason=rejection(costAt(g.data,g.left,g.top,nav.x,nav.y));
+      const reason=goalRejection(g,nav.x,nav.y);
       if(reason)return this.stop('拒绝导航 · '+reason);
-      if(Math.hypot(nav.x-s.x,nav.y-s.y)<.05)return this.stop('已到达');
+      if(Math.hypot(nav.x-s.x,nav.y-s.y)<arrivalRadius)return this.stop('已到达');
       if(!waypoint(g,s,nav))return this.stop('导航受阻');
       this.task={nav,start:now,last:now};
       s.action='导航';s.message='导航中';
@@ -216,6 +234,8 @@ class Simulator {
     if(p.nav){
       if(now-this.latest.time>400)return this.stop('导航中止 · 地图过期');
       if(now-p.start>45000)return this.stop('导航超时');
+      const reason=goalRejection(this.latest,p.nav.x,p.nav.y);
+      if(reason)return this.stop('导航受阻 · '+reason);
       const point=waypoint(this.latest,s,p.nav);
       if(!point)return this.stop('导航受阻');
       const dt=Math.min(.1,(now-p.last)/1000);
@@ -232,7 +252,7 @@ class Simulator {
       for(const i of [-.28,.28])for(const j of [-.28,.28])
         if(!freeAt(x+i,y+j))return this.stop('导航受阻');
       s.x=x;s.y=y;
-      if(Math.hypot(p.nav.x-x,p.nav.y-y)<.05)this.stop('已到达');
+      if(Math.hypot(p.nav.x-x,p.nav.y-y)<arrivalRadius)this.stop('已到达');
       return;
     }
     if(p.drive){
@@ -265,4 +285,4 @@ class Simulator {
     return data;
   }
 }
-if(typeof module!=='undefined')module.exports={Simulator,Costmap};
+if(typeof module!=='undefined')module.exports={Simulator,Costmap,goalRejection};

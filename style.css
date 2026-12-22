@@ -92,3 +92,6 @@ i{color:var(--lime)}
 #stop{padding:6px 13px}
 @media(min-width:981px){.scan{grid-row:1/3}}
 #navStatus{color:var(--lime);text-align:center;font-size:14px;padding-bottom:8px}
+#selection{object-fit:cover;object-position:50% 100%;cursor:crosshair;touch-action:none}
+#measure{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);background:#09171feb;color:#9cecff;border-radius:6px;padding:7px 10px;font:13px monospace;pointer-events:none;max-width:58%;text-align:center}
+.view .bottom{pointer-events:none}
