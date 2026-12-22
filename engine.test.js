@@ -59,3 +59,16 @@ test('network simulator sends binary frames and drops clients without heartbeat'
   assert.ok(states.some(s=>s.a>0));
   assert.ok(frames.length && frames.every(size=>size===3600));
 });
+
+test('stop inhibits commands without truncating a firmware performance',()=>{
+  const r=new Simulator();
+  r.command('打招呼',0);
+  r.command('停止',100);
+  r.command('解锁',200);
+  r.step(500);
+  assert.equal(r.state.action,'打招呼');
+  assert.ok(r.state.locked);
+  r.step(3000);
+  assert.equal(r.state.action,'');
+  assert.ok(r.state.locked);
+});

@@ -211,7 +211,7 @@ function render(s){
   const changed=x!==s.x||y!==s.y||a!==s.a||pose!==s.pose;
   ({x,y,a,pose,locked,taken,gear}=s);
   job=s.action;
-  const warning=!online?'连接中断 · 请刷新':taken?'遥控器已接管':locked?'运动已锁定':'';
+  const warning=online&&locked&&job?(taken?'已接管':'已锁定')+' · 表演仍在执行':!online?'连接中断 · 请刷新':taken?'遥控器已接管':locked?'运动已锁定':'';
   $('.overlay').hidden=!warning;
   $('.overlay').textContent=warning;
   $('#mode').textContent=warning||'● AI 驾驶';
@@ -219,7 +219,7 @@ function render(s){
   $('#result').textContent=s.message;
   $('#take').textContent=taken?'结束接管':'模拟遥控器接管';
   $('#lock').textContent=locked?'解除锁定':'▣　停止并锁定';
-  $('#lock').disabled=taken||!online;
+  $('#lock').disabled=taken||!online||!!(job&&locked);
   $('#take').disabled=!online;
   gears.forEach((el,i)=>el.setAttribute('aria-pressed',i===gear));
   if(job||locked)$('#catalog').hidePopover();
@@ -280,7 +280,7 @@ if(local){
     fail=true;online=false;
     clearInterval(timer);
     socket.close();
-    render({x,y,a,pose,locked:true,gear,message:'已断开，不自动恢复'});
+    render({x,y,a,pose,locked:true,gear,message:'已断开，动作状态未知'});
   }
   const timer=setInterval(()=>{
     if(socket.readyState!==1)return;

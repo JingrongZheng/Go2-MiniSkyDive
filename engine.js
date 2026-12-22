@@ -85,6 +85,14 @@ class Simulator {
   }
   command(name,now){
     const s=this.state;
+    if(this.task?.phases && ['停止','锁定','接管','释放'].includes(name)){
+      s.locked=true;
+      if(name==='接管'||name==='释放')s.taken=name==='接管';
+      this.task.inhibited=true;
+      s.message='已禁止新指令 · 表演继续';
+      return;
+    }
+    if(this.task?.phases)return;
     if(name==='停止')return this.stop('已停止');
     if(name==='接管'||name==='释放'||name==='锁定'){
       s.locked=true;
@@ -117,7 +125,7 @@ class Simulator {
     if(f===1){
       if(poses.includes(s.action))s.pose=s.action;
       this.stop(s.action+' · 已完成');
-    }else if(p.phases)s.message=s.action+' · '+p.phases[Math.floor(f*p.phases.length)];
+    }else if(p.phases&&!p.inhibited)s.message=s.action+' · '+p.phases[Math.floor(f*p.phases.length)];
   }
   frame(now){
     const {x,y}=this.state;
