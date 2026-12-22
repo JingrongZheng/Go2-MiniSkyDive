@@ -1,0 +1,280 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Go2 · MiniSkyDive 真机键盘</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+#scene,#path{object-fit:contain;cursor:default}
+ .keys{padding:12px 16px;gap:5px}
+.keys p{display:flex;align-items:center;gap:6px;margin:0;color:#c1ced9}
+button.key{background:#262f38;border:1px solid #485464;color:#fff;border-radius:5px;font:600 13px monospace;padding:4px 8px;min-width:34px;cursor:pointer;white-space:nowrap}
+button.key.timed{background:#1a3040;border-color:#3a6887;color:#c4ebff}
+button.key:hover:not(:disabled){border-color:var(--lime)}
+button.key:disabled{opacity:.42;cursor:not-allowed}
+button.key.on{color:#142000;background:var(--lime);border-color:var(--lime)}
+#gate{color:#ffc373;white-space:normal}
+.status{min-height:56px;height:auto;padding:10px;overflow:auto}
+#result{font-size:14px;flex:1}#coords{text-align:center;color:#bde6f6;font:13px monospace;margin:7px}
+#rc{color:#ffc373}.feed:fullscreen{background:#111}
+@media(min-width:981px){main{grid-template-rows:1.1fr 1fr 165px 96px}}
+#gears button{padding:4px 1px;line-height:18px}
+#gears code{display:block;font-size:12px}
+@media(max-height:800px){.speed h3{height:27px;min-height:27px}}
+</style>
+<header><b>◢◢◢</b><strong>Go2 <span>/</span> MiniSkyDive</strong><small id="trial">真机 · 预检</small>
+<div class="right" id="rc">接管状态未知</div><button id="lock" disabled>启用键盘</button></header>
+<main>
+<section class="feed"><h3><b>◉</b> 前视相机 <code id="guide">等待地面参考线</code><time class="right"></time><button id="expand">⛶</button></h3>
+<div class="view"><canvas id="scene" width="640" height="352"></canvas><div class="hud"><i id="live">等待前摄</i><span id="heading">航向未知</span></div></div>
+<div class="status"><strong>键盘驾驶</strong><span id="result">等待控制桥</span></div></section>
+<section class="scan"><h3><b>◎</b> 局部地图 <code>6 × 6 m</code>
+<button class="right" id="inspect" title="仅切换地图预览，不发送指令">检查 W ▸</button><button id="zoom">放大</button></h3>
+<div class="radar"><canvas id="path" width="600" height="600"></canvas></div>
+<div class="legend"><span id="fov">机头向上</span><span>膨胀 20 cm</span><span>障碍</span>黑色未知</div>
+<div id="coords"></div><div id="navStatus">等待定位</div></section>
+<section class="keys"><div><strong>方向控制 · 单步 / 2.5s</strong><button id="stop" disabled>停止 · Space</button></div>
+<p><button class="key" data-code="KeyW" disabled>W</button><button class="key timed" data-code="KeyW" data-timed="1" disabled>W 2.5s</button><button class="key" data-code="KeyS" disabled>S</button><button class="key timed" data-code="KeyS" data-timed="1" disabled>S 2.5s</button><span>前后</span></p>
+<p><button class="key" data-code="KeyA" disabled>A</button><button class="key timed" data-code="KeyA" data-timed="1" disabled>A 2.5s</button><button class="key" data-code="KeyD" disabled>D</button><button class="key timed" data-code="KeyD" data-timed="1" disabled>D 2.5s</button><span>转向</span></p>
+<p><button class="key" data-code="KeyQ" disabled>Q</button><button class="key timed" data-code="KeyQ" data-timed="1" disabled>Q 2.5s</button><button class="key" data-code="KeyE" disabled>E</button><button class="key timed" data-code="KeyE" data-timed="1" disabled>E 2.5s</button><span>平移</span></p>
+<code id="hint">点按一步 · 定时未连接</code>
+<code id="gate" role="status">正在连接控制桥…</code></section>
+<section class="actions"><h3>姿态 · 固件动作可能无法中断</h3><div id="skills"><button id="stand" disabled>站立</button><button id="sit" disabled>坐下</button><button id="down" disabled>趴下</button><button id="rise" disabled>坐姿起身</button></div></section>
+<section class="speed"><h3>速度档位 · 空闲 60 秒锁定</h3><div id="gears"><button id="normal" disabled>常速 <code>0.25 m/s · 0.3 rad/s</code></button><button id="fast" disabled>快速 <code>0.40 m/s · 0.6 rad/s</code></button></div></section></main>
+<script>
+const $=id=>document.getElementById(id)
+const cam=$('scene').getContext('2d'), map=$('path').getContext('2d')
+let imageId,stamp,rc=null,camAt=-Infinity,mapAt=-Infinity,rcAt=-Infinity
+// NX lingbot front mount defaults, FLU metres. Flat ground, level chassis.
+const mount={forward:.30,up:.07,halfWidth:.28}
+let lens=null,bodyZ=null
+function guides(k,z){
+ if(!k||!Number.isFinite(z)||z<.08||z>.55||performance.now()-mapAt>800){
+  $('guide').textContent='地面参考线不可用'
+  return
+ }
+ $('guide').textContent='平地估算 · 距镜头前方'
+ const h=z+mount.up
+ const row=d=>k.cy+k.fy*h/d, span=d=>k.fx*mount.halfWidth/d
+ const near=k.fy*h/(k.height-k.cy),far=3
+ cam.save()
+ cam.strokeStyle='#9fffe1';cam.fillStyle='#e4fff8';cam.lineWidth=1.4
+ cam.shadowColor='#061c21';cam.shadowBlur=3
+ cam.beginPath()
+ for(const side of [-1,1]){
+  cam.moveTo(k.cx+side*span(near),k.height)
+  cam.lineTo(k.cx+side*span(far),row(far))
+ }
+ cam.stroke()
+ cam.setLineDash([5,4]);cam.font='bold 12px monospace';cam.textAlign='center'
+ for(const d of [.5,1,2]){
+  const y=row(d),w=span(d)
+  if(y>k.height-2)continue
+  cam.beginPath();cam.moveTo(k.cx-w,y);cam.lineTo(k.cx+w,y);cam.stroke()
+  cam.fillText(d+' m',k.cx,y-5)
+ }
+ cam.restore()
+}
+function fieldOfView(k){
+ if(!k||performance.now()-camAt>800){$('fov').textContent='视场不可用';return}
+ const left=k.cx/k.fx,right=(k.width-k.cx)/k.fx
+ const angle=(Math.atan(left)+Math.atan(right))*180/Math.PI
+ $('fov').textContent='相机视场 '+angle.toFixed(1)+'°'
+ // 600 px represent 6 m. Grid rotation is already undone; forward is up.
+ const y=300-mount.forward*100
+ map.save()
+ map.beginPath();map.moveTo(300-y*left,0);map.lineTo(300,y);map.lineTo(300+y*right,0)
+ map.fillStyle='rgba(156,242,91,.17)';map.fill()
+ map.strokeStyle='rgba(190,247,108,.85)';map.lineWidth=2;map.stroke()
+ map.restore()
+}
+$('expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('.feed').requestFullscreen()
+$('zoom').onclick=()=>document.querySelector('.scan').classList.toggle('large')
+document.onkeydown=e=>{if(e.key==='Escape')document.querySelector('.scan').classList.remove('large')}
+async function poll(path,delay,update){
+ try{
+  const r=await fetch(path,{signal:AbortSignal.timeout(700)})
+  if(r.ok)await update(r)
+ }catch{}
+ setTimeout(()=>poll(path,delay,update),delay)
+}
+poll('/frame.jpg',85,async r=>{
+ const id=r.headers.get('X-Frame')
+ if(!id||imageId===id)return
+ const bitmap=await createImageBitmap(await r.blob())
+ cam.drawImage(bitmap,0,0);bitmap.close();imageId=id;camAt=performance.now()
+ guides(lens,bodyZ)
+ $('live').textContent='● LIVE'
+})
+poll('/status',250,async r=>{
+ const status=await r.json(),k=status.intrinsics
+ rc=status.takeover;rcAt=performance.now()
+ lens=k&&k.width===640&&k.height===352&&k.fx>0&&k.fy>0&&k.cx>0&&k.cx<640&&k.cy>0&&k.cy<352?k:null
+ $('rc').textContent=rc?'遥控接管已锁存':'遥控未接管'
+})
+const checks=['W','S','Q','E','A','D','关']
+let inspect='W'
+$('inspect').onclick=()=>{inspect=checks[(checks.indexOf(inspect)+1)%checks.length]}
+// Mirror trial.check_grid on the displayed frame, independent of motion permissions.
+function samplePoints(key){
+ if(key==='W')return [.45,.50,.55,.60].map(x=>[x,0])
+ if(key==='S')return [-.45,-.50,-.55].map(x=>[x,0])
+ if(key==='Q')return [.28,.33,.38,.43,.48].map(y=>[0,y])
+ if(key==='E')return [-.28,-.33,-.38,-.43,-.48].map(y=>[0,y])
+ const w=key==='A'?1:-1,pts=[]
+ for(const deg of [15,25,35,45,55]){
+  const ang=w*deg*Math.PI/180,px=.50*Math.cos(ang),py=.50*Math.sin(ang)
+  pts.push([px,py],[-px,-py])
+ }
+ return pts
+}
+function markBlocks(d,key){
+ const c=Math.cos(d.yaw),s=Math.sin(d.yaw)
+ const counts={254:0,128:0,255:0},seen=new Set()
+ map.strokeStyle='#fff';map.lineWidth=.16
+ for(const [rx,ry] of samplePoints(key)){
+  const col=Math.floor(d.center[0]+(c*rx-s*ry)*10)
+  const row=Math.floor(d.center[1]+(s*rx+c*ry)*10)
+  if(col<0||col>=60||row<0||row>=60){counts[255]++;continue}
+  const idx=row*60+col
+  if(seen.has(idx))continue
+  seen.add(idx)
+  const v=d.grid[idx]
+  if(!v){map.fillStyle='rgba(100,240,255,.28)';map.fillRect(col,row,1,1);continue}
+  counts[v]++
+  map.strokeRect(col+.1,row+.1,.8,.8)
+ }
+ $('navStatus').style.color=Object.values(counts).some(Boolean)?'#ffc373':''
+ return key+' 白框 · 障碍 '+counts[254]+'　膨胀 '+counts[128]+'　未知 '+counts[255]
+}
+poll('/data',100,async r=>{
+ const d=await r.json()
+ if(stamp===d.stamp)return
+ stamp=d.stamp;mapAt=performance.now();bodyZ=d.height
+ map.clearRect(0,0,600,600);map.save();map.translate(300,300)
+ map.rotate(d.yaw-Math.PI/2);map.scale(10,-10);map.translate(-d.center[0],-d.center[1])
+ d.grid.forEach((v,i)=>{
+  map.fillStyle=({0:'#3e5d72',128:'#dc903a',254:'#ff5151',255:'#090d12'})[v]
+  map.fillRect(i%60,Math.floor(i/60),1.03,1.03)
+ })
+ $('inspect').textContent='检查 '+inspect+' ▸'
+ const blocks=inspect==='关'?'':markBlocks(d,inspect)
+ map.restore();fieldOfView(lens)
+ map.fillStyle='#bef76c';map.fill(new Path2D('M300 276L284 317L300 309L316 317Z'))
+ $('coords').textContent='X '+d.x.toFixed(2)+' m　Y '+d.y.toFixed(2)+' m'
+ $('heading').textContent='偏航 '+(d.yaw*180/Math.PI).toFixed(1)+'°'
+ $('navStatus').textContent=blocks||'雷达在线 · 同步差 '+d.skew+' ms'
+ $('navStatus').title='本帧预览，浅蓝为检查区，白框为拦截格。同步差 '+d.skew+' ms'
+ if(!blocks)$('navStatus').style.color=''
+})
+setInterval(()=>{
+ const t=performance.now()
+ document.querySelector('time').textContent=new Date().toLocaleTimeString()
+ if(t-camAt>800){cam.clearRect(0,0,640,352);$('live').textContent='前摄过期'}
+ if(t-mapAt>800){map.clearRect(0,0,600,600);$('coords').textContent='';$('heading').textContent='航向未知';$('navStatus').textContent='地图过期'}
+ if(t-rcAt>900){rc=null;lens=null;$('rc').textContent='接管状态未知'}
+ if(t-camAt>800||t-mapAt>800){$('fov').textContent='视场不可用';$('guide').textContent='地面参考线不可用'}
+},100)
+let socket,gate,heard=-Infinity,input=null
+const directions={KeyW:'forward',KeyS:'back',KeyQ:'left',KeyE:'right',KeyA:'ccw',KeyD:'cw'}
+const keyBtns=[...document.querySelectorAll('button.key')]
+const caps=new Map(keyBtns.filter(k=>!k.dataset.timed).map(k=>[k.dataset.code,k]))
+function fresh(){
+ const t=performance.now()
+ return !document.hidden&&rc===false&&t-rcAt<900&&t-mapAt<700&&t-camAt<800&&t-heard<500
+}
+function send(cmd){
+ if(socket?.readyState===1&&cmd)socket.send(JSON.stringify({cmd,seq:gate?.seq,profile:'go2-v3'}))
+}
+function clearInput(){
+ if(!input)return
+ caps.get(input.code)?.classList.remove('on')
+ input=null
+}
+function stopTrial(){
+ clearInput()
+ if(gate?.owned)send('stop')
+}
+function canDrive(cmd){
+ return fresh()&&gate?.live&&gate.owned&&!gate.fault&&!gate.action&&gate.clear.includes(cmd)
+}
+function triggerDirection(code,timed){
+ const cmd=directions[code]
+ if(!cmd)return
+ if(inspect!=='关')inspect=code.slice(-1)
+ if(!canDrive(cmd)){
+   denied=gate?.owned&&!gate.action&&!gate.resting&&gate.standing&&!gate.clear.includes(cmd)
+     ? code.slice(-1)+' 方向有障碍或未知区域':''
+   deniedUntil=performance.now()+1800
+   return
+ }
+ denied=''
+ if(timed&&gate.timed_ms!==2500)return
+ send(timed?'timed:'+cmd:cmd)
+}
+for(const btn of keyBtns){
+ btn.onclick=e=>triggerDirection(btn.dataset.code,!!btn.dataset.timed||e.shiftKey)
+}
+function connect(){
+ socket=new WebSocket('ws://127.0.0.1:4177/trial')
+ socket.onmessage=e=>{gate=JSON.parse(e.data);heard=performance.now()}
+ socket.onclose=()=>{clearInput();gate=null;setTimeout(connect,1500)}
+}
+connect()
+window.addEventListener('blur',()=>{clearInput();if(gate?.owned&&gate.action)send('stop')})
+window.addEventListener('pagehide',stopTrial)
+window.addEventListener('keydown',e=>{
+ if(e.code==='Space'||e.code==='Escape'){e.preventDefault();clearInput();send('stop');return}
+ const cmd=directions[e.code]
+ if(!cmd||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+ e.preventDefault()
+ if(input)return
+ if(!canDrive(cmd)){triggerDirection(e.code,false);return}
+ if(e.shiftKey&&gate.timed_ms!==2500)return
+ input={code:e.code}
+ caps.get(e.code).classList.add('on')
+ triggerDirection(e.code,e.shiftKey)
+})
+window.addEventListener('keyup',e=>{
+ if(input?.code===e.code)clearInput()
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTrial()})
+$('stop').onclick=()=>{clearInput();send('stop')}
+for(const id of ['normal','fast'])$(id).onclick=()=>send(id)
+const postures=['stand','sit','down','rise']
+for(const id of postures)$(id).onclick=()=>{
+ if(fresh()&&gate?.owned&&gate.clear.includes(id))send(id)
+}
+let denied='',deniedUntil=0
+$('lock').onclick=()=>{if(gate?.owned)send('stop');else if(fresh()&&gate?.profile==='go2-v3')send('arm')}
+setInterval(()=>{
+ const online=socket?.readyState===1&&gate&&performance.now()-heard<500
+ const status=$('gate')
+ status.textContent=online
+  ? ['控制桥在线',gate.fault||(!gate.live?'预检':gate.owned?gate.reason:gate.busy?'其他窗口控制中':gate.reason||'已锁定')].join(' · ')
+  : '控制桥离线 · 请用实体遥控器'
+ status.style.color=online&&!gate.fault?'var(--lime)':'#ffc373'
+ const compatible=online&&gate.profile==='go2-v3'
+ const ok=compatible&&fresh()&&gate.live&&!gate.fault
+ for(const id of postures)$(id).disabled=!ok||!gate.owned||!!gate.action||!gate.clear.includes(id)
+ for(const btn of keyBtns){
+   const code=btn.dataset.code,cmd=directions[code],isTimed=!!btn.dataset.timed
+   btn.disabled=!ok||!gate.owned||!!gate.action||!gate.clear.includes(cmd)||(isTimed&&gate.timed_ms!==2500)
+   btn.classList.toggle('on',gate?.action===cmd||(!isTimed&&input?.code===code))
+ }
+ for(const id of ['normal','fast']){
+   $(id).disabled=!compatible||!gate.live||gate.busy
+   $(id).setAttribute('aria-pressed',String(!!online&&gate.gear===id))
+ }
+ $('trial').textContent=!online?'真机 · 控制离线':gate.live?'真机 · 键盘驾驶':'真机 · 预检'
+ $('lock').textContent=gate?.owned?'停止并锁定':'启用键盘'
+ $('lock').disabled=!gate?.owned&&(!ok||gate.busy||!gate.clear.length)
+ $('stop').disabled=!online||!gate.live
+ $('hint').textContent=online&&gate.timed_ms===2500?'点按/点击一步 · Shift + 方向 2.5 秒':'点按/点击一步 · 定时未连接'
+ $('result').textContent=!online?'控制桥离线，画面与地图独立运行':!compatible?'控制桥版本不匹配，请刷新':gate.fault||(
+   !gate.owned&&gate.busy?'另一窗口正在控制':!fresh()?'请检查页面可见性、接管状态、相机和地图':
+   gate.action?gate.reason:gate.resting?'正在停车，请稍候':!gate.standing?'未确认站姿，禁止移动':
+   !gate.owned?(gate.reason?gate.reason+' · ':'')+'点击右上角「启用键盘」':denied&&performance.now()<deniedUntil?denied:
+   !gate.clear.includes('forward')?'W 前方有障碍或未知区域':'就绪 · 可点击按钮或按 WASDQE · 空格停止并锁定')
+ if(input&&(!ok||!gate.owned))stopTrial()
+ send(gate?.owned&&!fresh()?'stop':'ping')
+},100)
+</script></html>

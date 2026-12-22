@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Go2 · 真机只读感知</title>
+<style>
+body{background:#0d131a;color:#dce6ed;font:16px system-ui;margin:4vw}
+header,main{display:flex;align-items:center;justify-content:space-between;gap:2vw}
+section{flex:1;min-width:0}iframe,canvas{width:100%;border:0;border-radius:14px;background:#070b11}
+iframe{height:36vw}strong{color:#b4ec8b}p{color:#a0b5c6;line-height:1.7}
+output{font-variant-numeric:tabular-nums} @media(max-width:840px){main{display:block}iframe{height:74vw}}
+</style>
+<header><h2>Go2 / 真机感知</h2><strong>只读 · 无运动接口</strong></header>
+<main><section><iframe title="前摄与接管状态" src="http://127.0.0.1:4174/"></iframe>
+<h3>里程计 · odom 坐标系</h3><output id="pose">等待数据</output>
+<p>低姿态或机身倾斜时，地面可能被识别为障碍。蓝灰仅表示射线经过，不能据此判断可通行。</p></section>
+<section><h3>局部地图 · 机头朝上 · 6 × 6 m</h3>
+<canvas width="600" height="600"></canvas>
+<p>黑色 未知　蓝灰 可信地面　橙色 20 cm 膨胀　红色 障碍/落差</p>
+<output id="state">等待点云</output></section></main>
+<script>
+const ctx=document.querySelector('canvas').getContext('2d')
+const pose=document.querySelector('#pose'),state=document.querySelector('#state')
+let last=0,stamp
+function draw(d){
+ ctx.clearRect(0,0,600,600)
+ ctx.save()
+ ctx.translate(300,300)
+ ctx.rotate(d.yaw-Math.PI/2)
+ ctx.scale(10,-10)
+ ctx.translate(-d.center[0],-d.center[1])
+ d.grid.forEach((v,i)=>{
+  if(v===255)return
+  ctx.fillStyle=({0:'#3e5d72',128:'#dc903a',254:'#ff5151'})[v]
+  ctx.fillRect(i%60,Math.floor(i/60),1.04,1.04)
+ })
+ ctx.restore()
+ ctx.fillStyle='#a4ffde'
+ ctx.fill(new Path2D('M300 278L286 316L300 309L314 316Z'))
+ pose.textContent='X '+d.x.toFixed(2)+' m　Y '+d.y.toFixed(2)+' m　偏航 '+(d.yaw*180/Math.PI).toFixed(1)+'°'
+ state.textContent='点云更新中 · 位姿时间差 '+d.skew+' ms'
+}
+async function poll(){
+ try{
+  const r=await fetch('/data',{cache:'no-store',signal:AbortSignal.timeout(550)})
+  if(!r.ok)throw Error()
+  const d=await r.json()
+  if(d.stamp!==stamp){draw(d);stamp=d.stamp;last=performance.now()}
+ }catch{}
+ setTimeout(poll,100)
+}
+setInterval(()=>{
+ if(performance.now()-last>800||!last){
+  ctx.clearRect(0,0,600,600)
+  pose.textContent='位姿不可用'
+  state.textContent='等待新点云和同步位姿 · 地图已清空'
+ }
+},100)
+poll()
+</script></html>
