@@ -22,6 +22,10 @@ const moves=[
   ['←','左移 20cm',0,-.2],['■','停止'],['→','右移 20cm',0,.2],
   ['↰','左转 90°',0,0,-90],['↓','后退 10cm',-.1],['↱','右转 90°',0,0,90]
 ];
+const directions={
+  W:['前进',1,0,0],S:['后退',-1,0,0],A:['左转',0,0,-1],
+  D:['右转',0,0,1],Q:['左移',0,-1,0],E:['右移',0,1,0]
+};
 const poses=['站立','坐下','趴下'];
 // Stabilize axis-aligned rays on cell boundaries (cos(pi/2) is not exactly zero).
 const cell=v=>Math.floor(v*10+1e-9);
@@ -103,6 +107,33 @@ class Simulator {
       s.locked=false;
       return;
     }
+    // Leased movement is independent of the WebSocket heartbeat.
+    if(name==='松开'){
+      if(this.task?.hold){
+        this.step(now);
+        if(this.task?.hold)this.stop('已松开');
+      }
+      return;
+    }
+    if(name==='续按'){
+      if(this.task?.hold && now<this.task.until)this.task.until=now+300;
+      return;
+    }
+    const input=/^(按住|点按|定时):([WASDQE])$/.exec(name);
+    if(input&&!s.locked&&s.pose==='站立'&&(!this.task||this.task.drive)){
+      if(this.task)this.step(now);
+      const [,kind,key]=input;
+      const [label,f,l,t]=directions[key];
+      const speed=[.15,.30][s.gear],omega=[.35,.70][s.gear];
+      const hold=kind==='按住';
+      const seconds=hold?Infinity:kind==='定时'?1:.15;
+      this.task={drive:true,hold,last:now,until:now+(hold?300:seconds*1000),
+        vx:speed*(f*Math.sin(s.a)+l*Math.cos(s.a)),
+        vy:speed*(-f*Math.cos(s.a)+l*Math.sin(s.a)),omega:t*omega};
+      s.action=label;
+      s.message=label+' · '+(hold?'持续':seconds+' s');
+      return;
+    }
     if(this.task||s.locked)return;
     if(name==='慢速'||name==='常速'){s.gear=Number(name==='常速');return}
     const move=moves.find(m=>m[1]===name),phases=gestures.find(g=>g[0]===name)?.[1];
@@ -117,6 +148,19 @@ class Simulator {
   step(now){
     const p=this.task,s=this.state;
     if(!p)return;
+    if(p.drive){
+      const end=Math.min(now,p.until);
+      while(p.last<end){
+        const dt=Math.min(50,end-p.last)/1000;
+        const x=s.x+p.vx*dt,y=s.y+p.vy*dt;
+        for(const i of [-.28,.28])for(const j of [-.28,.28])
+          if(!freeAt(x+i,y+j))return this.stop('遇到障碍，已停止');
+        s.x=x;s.y=y;s.a+=dt*p.omega;
+        p.last=Math.min(end,p.last+50);
+      }
+      if(now>=p.until)this.stop(p.hold?'长按超时，已停止':'动作完成');
+      return;
+    }
     const f=Math.min(1,(now-p.start)/(1000*p.seconds));
     const x=p.x+p.dx*f,y=p.y+p.dy*f;
     for(const i of [-.28,.28])for(const j of [-.28,.28])

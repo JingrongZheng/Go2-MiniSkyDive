@@ -199,7 +199,21 @@ function draw(){
 const network=location.search==='?bridge';
 const local=network?null:new Simulator();
 let socket,lastFrame=0,lastState=0,online=!network;
+let held=null;
+function clearHold(){
+  if(!held)return;
+  if(held.button)held.button.suppress=true;
+  clearInterval(held.timer);
+  held=null;
+}
+function release(){
+  if(!held)return;
+  const active=held.active;
+  clearHold();
+  if(active)command('松开');
+}
 function command(name){
+  if(['停止','锁定','接管'].includes(name))clearHold();
   if(network){
     if(online && socket.readyState===1)socket.send(name);
   }else{
@@ -211,6 +225,7 @@ function render(s){
   const changed=x!==s.x||y!==s.y||a!==s.a||pose!==s.pose;
   ({x,y,a,pose,locked,taken,gear}=s);
   job=s.action;
+  if(locked||!online||(!job&&held?.active&&performance.now()-held.start>200))clearHold();
   const warning=online&&locked&&job?(taken?'已接管':'已锁定')+' · 表演仍在执行':!online?'连接中断 · 请刷新':taken?'遥控器已接管':locked?'运动已锁定':'';
   $('.overlay').hidden=!warning;
   $('.overlay').textContent=warning;
@@ -224,7 +239,7 @@ function render(s){
   gears.forEach((el,i)=>el.setAttribute('aria-pressed',i===gear));
   if(job||locked)$('#catalog').hidePopover();
   document.querySelectorAll('#pad button,#skills button,#gears button,#gestures button').forEach(btn=>{
-    btn.disabled=btn.id!=='stop'&&!!(locked||job||(btn.closest('#pad,#gestures')&&pose!=='站立'));
+    btn.disabled=btn.id!=='stop'&&!!(locked||(job&&(!held||held.button!==btn))||(btn.closest('#pad,#gestures')&&pose!=='站立'));
     btn.classList.toggle('current',!!job&&btn.dataset.name===job);
     btn.classList.toggle('selected',btn.textContent===pose);
   });
@@ -241,13 +256,57 @@ for(const [icon,label,f=0,l=0,t=0] of moves.concat(['站立','坐下','趴下'].
   btn.innerHTML=(icon?'<em>'+icon+'</em>':'')+label;
   if(abs(t)===90)btn.firstChild.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:scaleX('+(-t/90)+')"><path d="M19 22V8H4m6-6L4 8l6 6"/></svg>';
   if(label==='停止')btn.id='stop';
-  btn.dataset.name=label;btn.onclick=()=>command(label);
+  btn.dataset.name=label;
+  const key=Object.keys(directions).find(k=>label.startsWith(directions[k][0])&&Math.abs(t)!==90);
+  btn.onclick=e=>{if(e.detail&&btn.suppress)return;command(label)};
+  if(key){
+    btn.title=key+' 点按微移，长按持续，Shift+'+key+' 运动 1 秒';
+    btn.onpointerdown=e=>{
+      if(e.button!==0||held||job||locked)return;
+      btn.setPointerCapture(e.pointerId);
+      btn.suppress=false;begin(key,e.pointerId,btn);
+    };
+    btn.onpointerup=e=>{
+      if(held?.id!==e.pointerId)return;
+      const active=held.active;
+      release();
+      btn.suppress=active;
+    };
+    btn.onlostpointercapture=btn.onpointercancel=e=>{
+      if(held?.id===e.pointerId)release();
+    };
+  }
   $(icon?'#pad':'#skills').append(btn);
 }
 $('#take').onclick=()=>command(taken?'释放':'接管');
 $('#lock').onclick=()=>command(locked?'解锁':'锁定');
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('.feed').requestFullscreen();
+function begin(key,id,button){
+  const input={id,button,start:performance.now(),active:false};
+  held=input;
+  input.timer=setTimeout(()=>{
+    input.active=true;
+    if(button)button.suppress=true;
+    input.timer=setInterval(()=>command('续按'),100);
+    command('按住:'+key);
+  },160);
+}
+window.addEventListener('blur',release);
+document.onkeyup=e=>{
+  if(held?.id!==e.code)return;
+  const tap=!held.active;
+  release();
+  if(tap)command('点按:'+e.code.slice(-1));
+};
 document.onkeydown=e=>{
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+  const key=e.code.slice(-1);
+  if(e.code==='Key'+key && directions[key] && !locked && pose==='站立'){
+    if(job&&!held)return;
+    release();
+    if(e.shiftKey)command('定时:'+key);
+    else begin(key,e.code);
+  }
   if(e.code==='Space'){e.preventDefault();command('停止')}
 };
 document.onvisibilitychange=()=>{if(document.hidden)command('停止')};
