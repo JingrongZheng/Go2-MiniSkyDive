@@ -1,0 +1,75 @@
+# Go2-MiniSkyDive / Windows 本地 Agent 交接
+
+2026-12-22，板端报告对应 main 的 ffb0ab8。以下实测来自用户提供的 Jetson Orin NX 报告。Windows 尚未验收。新会话先读本文和 [README](../README.md)，检查当前提交与本地修改，保留未提交工作。若 NX 已部署上述版本，前摄测试无需更新代码。
+
+## 可直接交给本地 Agent 的任务
+
+在 Windows 上完成 MiniSkydive 的安装检查、模拟控制台键盘测试和 NX 原生前摄只读预览。先检查已安装的程序和 SSH 配置，优先复用。用户自行接入模型，缺少模型时独立完成预览与浏览器测试。仅对模拟页面做键鼠动作测试。按下文记录实测、失败原因与未测项。当前授权限于只读真机联调，后续开发计划不代表授权操作机器人。
+
+**真机禁止下发运动、姿态、表演、导航或解锁指令。** 不删除或修改接管和导航取消文件，不启动 MPPI，不停止现有对话或安全服务，不覆盖系统 OpenCV/ROS，不修改原交互智能项目。仪表盘显示未接管也不等于允许运动。不要将凭据、内网地址、现场图像或原始交接包提交到 Git。
+
+## 三个独立入口
+
+| 入口 | 功能 | 当前边界 |
+|---|---|---|
+| Windows 打开 index.html | 本地仓库模拟 | 不依赖 NX |
+| Windows 可选 Node 22/24，npm ci、npm test、npm start 后访问 http://127.0.0.1:4173/?bridge | WebSocket 模拟 | 每个连接单独的模拟器 |
+| 通过 SSH 访问 http://127.0.0.1:4174/ | 真机前摄与遥控器锁存标志 | 只读，没有 BEV 或运动接口 |
+
+### Windows 联调流程
+
+1. 使用 [MiniSkydive 官方 Windows 指南](https://github.com/MiG-NJU/MiniSkydive/blob/main/docs/windows.zh-CN.md) 与 [官方发布页](https://github.com/MiG-NJU/MiniSkydive/releases)。检查安装版本、电脑麦克风、扬声器及屏幕感知。配置模型由用户负责。共享屏幕前关闭含凭据的窗口。真机预览只需要 Edge/Chrome 和 OpenSSH。
+2. 在 PowerShell 输入用户确认的 SSH 目标。无线 DHCP 地址可能变动。首次连接通过可信渠道核对主机指纹。先确认 4174 未被其他程序占用。
+
+```powershell
+$nx = Read-Host 'NX SSH destination (user@host)'
+Get-Command ssh
+Get-NetTCPConnection -LocalPort 4174 -State Listen -ErrorAction SilentlyContinue
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:4174:127.0.0.1:4174 $nx
+```
+
+3. 在刚登录的 NX shell 中执行。若已有前摄服务，直接验证并复用。只在没有监听时启动一份。
+
+```bash
+cd ~/Go2-MiniSkyDive
+git status -sb
+git rev-parse --short HEAD
+ss -ltn 'sport = :4174'
+# 确认无监听后运行，保留当前 SSH 窗口
+PYTHONPATH="$HOME/go2-lingbot/shared/lingbot:${PYTHONPATH:-}" \
+  ~/go2-dialogue/.venv/bin/python3 robot_bridge/front.py --host 127.0.0.1
+```
+
+4. 在第二个 Windows PowerShell 中检查服务。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:4174/status
+1..5 | ForEach-Object {
+  $frame = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4174/frame.jpg
+  $frame.Headers['X-Frame']
+  Start-Sleep -Milliseconds 300
+}
+Start-Process 'http://127.0.0.1:4174/'
+```
+
+检查画面持续变化、校正方向、颜色、卡顿与接管提示。HTTP 200 可能重复同一帧，检查 X-Frame 是否递增。503 表示无有效新帧，检查 eth10、组播和 GStreamer。SSH 通而外部直连 4174 失败符合回环监听设计。不要开放公网。结束时只关闭自己启动的预览与隧道。
+
+5. 在前摄页可让模型“只描述眼前场景，不点击、不按键”。切到标明本地模拟的页面后，聚焦页面，让模型“按 W 一次，等动作结束，报告里程，再按 D 一次并报告航向”。从初始状态应累计 0.20 m、航向 15°。分开记录人手浏览器验证与模型实际操作。
+
+## 已定产品行为
+
+唯一决策智能体是 Windows MiniSkydive，使用 PC 音频，目标是能在对话中改意图的视觉闭环。复用 NX 工具，不调用 Pi Agent 二次推理。保留原生 Go2 广角前摄与现有近似等距校正，不用 D435i。上游 Windows 执行器在 d9555039 的 press 是短按，未提供指定时长长按。新版本需复核。语音打断本身不保证机器人已停。
+
+- 不恢复方向九宫格。点按 W/S 前进 20 cm、后退 10 cm，Q/E 横移 20 cm，A/D 左右转 15°。长按持续、松开停，Shift 加方向键位执行 1 秒。两档速度仅为模拟参数。姿态和动作库用鼠标。固件表演发出后可能不可中止，不能把发布成功当作动作完成。
+- 机头向上的 BEV 保留历史轨迹。单击有效空地导航，拒绝未知、障碍、膨胀区和过期地图。只显示执行状态，不画目标、剩余距离或预测轨迹。Space 取消，键盘切换需确认导航释放，接管丢弃旧目标。网格寻路只用于模拟。
+
+## NX 实测与后续只读开发
+
+- L4T R35.3.1，ROS 2 Foxy / CycloneDDS，Python 3.8.10，现有 venv 提供 aiohttp 3.10.11、NumPy 1.24.4，继承 OpenCV 4.2.0 / GStreamer 1.16.2。NX 曾无公网 DNS，代码由 PC 中转。ROS 环境另需加载 ~/go2-keyboard-control/ws/install/local_setup.bash 才有 unitree_api。
+- robot_bridge/front.py 复用外部 front_rgb.py。1280×720 RTP/H.264 → 640×352 JPEG。板端 91/91 请求成功，36 个唯一帧，约 7.14 fps，末帧年龄 146 ms，CPU 约 0.56 核，RSS 171.5 MB。未测 Windows 端到端延迟。SIGTERM 曾出现 FATAL: exception not rethrown，需检查阻塞读取及线程退出。
+- /sportmodestate 220.95 Hz，/utlidar/cloud 15.37 Hz，/lowstate 242.30 Hz，/wirelesscontroller 遥控器开启时 19.60 Hz。go2-rc-guard 已实测锁存，最后报告 takeover=true。既有对话服务仍启用运动且包含守护进程，未来开放控制前需解决全局互斥及独立看门狗。
+- 下一开发项为只读感知融合。复用 ~/go2-dialogue/shared/agent/local_bev.py，滑窗 15.40 Hz，120×120 bool，5 cm，机体 +X 前、+Y 左。对齐里程计后转换为 6 m 见方、10 cm、60×60 uint8。未命中不能直接当自由空间，需观测掩码、射线清除、30 cm 膨胀、3 秒过期。趴卧时地面回波混入需提示。详见 engine.js、sim.js、server.js 和 README。真机页面必须清楚标识只读，断流不得回退模拟数据。
+
+## 返回给下一位开发者
+
+记录 Windows 版本、MiniSkydive 版本、仓库提交，SSH 与 HTTP 结果、唯一帧变化、实际画面和音频观察、模拟键盘反馈、接管标志、脱敏错误及未验证项。说明是否改过文件、启动了哪些服务以及是否已退出。

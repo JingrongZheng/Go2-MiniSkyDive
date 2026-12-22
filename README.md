@@ -1,5 +1,7 @@
 # Go2 / MiniSkyDive
 
+[Windows 本地 Agent 交接与只读验收](docs/WINDOWS_HANDOFF.md)
+
 面向 MiniSkydive 的单次动作控制台原型。支持离线浏览器模拟和独立 Node.js 网络模拟，不连接真机、Pi Agent 或模型。
 
 ![模拟控制台](preview.png)
@@ -70,7 +72,7 @@ npm start
 在 NX 上使用已支持 GStreamer 的 OpenCV、NumPy 和 aiohttp。复用交接包 shared/lingbot/front_rgb.py，按本机位置调整 PYTHONPATH。不要用不带 GStreamer 的 wheel 替换板载 OpenCV。
 
 ```sh
-PYTHONPATH="$HOME/go2_workspace/shared/lingbot:$PYTHONPATH" ~/go2-dialogue/.venv/bin/python3 robot_bridge/front.py
+PYTHONPATH="$HOME/go2-lingbot/shared/lingbot:${PYTHONPATH:-}" ~/go2-dialogue/.venv/bin/python3 robot_bridge/front.py
 ```
 
 默认只监听 NX 回环地址。在 Windows 上用 SSH 本地转发 4174 端口后访问 http://127.0.0.1:4174/ 。也可以在隔离可信局域网用 --host 指定 NX 局域网地址，服务无认证。仅显示校正画面和接管标志，未检测到文件不代表可安全运动。
