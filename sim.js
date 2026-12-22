@@ -143,7 +143,25 @@ resize.observe($('.view'));
 
 const layer=$('#selection'), ink=layer.getContext('2d'),measure=$('#measure');
 const hint='单击测距 · 框选松开即导航';
-let snapshot=null,preview=null,drag=null,depth,cameraHeight,frameId=0;
+class RGBDProvider {
+  sequence=0;
+  constructor(){
+    this.raw=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    this.raw.canvas.width=RGBD.K.w;
+    this.raw.canvas.height=RGBD.K.h;
+  }
+  publish(canvas,depth,pose){
+    this.raw.drawImage(canvas,0,0);
+    this.frame={...pose,depth};
+  }
+  read(){
+    const {w,h}=RGBD.K;
+    return {...this.frame,id:++this.sequence,time:performance.now(),
+      rgb:this.raw.getImageData(0,0,w,h),intrinsics:{...RGBD.K}};
+  }
+}
+const camera=new RGBDProvider();
+let snapshot=null,preview=null,drag=null;
 function marker(c,u,v,r){
   c.save();c.beginPath();c.arc(u,v,r,0,2*PI);
   c.strokeStyle='#071e26';c.lineWidth=r*.65;c.stroke();
@@ -166,9 +184,8 @@ function ready(){
 function capture(){
   resetRegion();
   if(!ready()){measure.textContent='请在传感器模式下站稳并等待地图更新';return null}
-  snapshot={id:++frameId,time:performance.now(),x,y,a,pose,height:cameraHeight,depth};
-  return {id:snapshot.id,time:snapshot.time,x,y,a,pose,height:cameraHeight,
-    rgb:raw.getImageData(0,0,960,540),depth:depth.slice(),intrinsics:{...RGBD.K}};
+  snapshot=camera.read();
+  return {...snapshot,depth:snapshot.depth.slice()};
 }
 function boxInk([l,t,r,b]){
   ink.clearRect(0,0,960,540);
@@ -225,8 +242,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')resetRegion()});
 setInterval(()=>{
   if(snapshot&&(!ready()||performance.now()-snapshot.time>15000))resetRegion('预览已过期 · 请重新选择');
 },100);
-const raw=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-raw.canvas.width=960;raw.canvas.height=540;
+
 
 function guides(c,height){
   c.save();
@@ -251,7 +267,7 @@ function guides(c,height){
 }
 function draw(){
   const c=scene, height=pose==='站立'?.48:pose==='坐下'?.32:.17;
-  depth=RGBD.planes(height);
+  const depth=RGBD.planes(height);
   const gradient=c.createLinearGradient(0,0,0,540);
   ['#27333d','#96acb5','#cbd7df','#858b8f','#45494e'].forEach((color,i)=>gradient.addColorStop(i/4,color));
   c.fillStyle=gradient;c.fillRect(0,0,960,540);
@@ -288,8 +304,7 @@ function draw(){
     if(s>.12&&s<.34&&t!=='1'){c.fillStyle='#dedbd0';c.fillRect(i,base-h*.78,1,scale*.1)}
   }
   $('#heading').textContent='航向 '+((Math.round(a*180/PI)%360+360)%360)+'°';
-  cameraHeight=height;
-  raw.drawImage(c.canvas,0,0);
+  camera.publish(c.canvas,depth,{x,y,a,pose,height});
   guides(c,height);
 
   odometry();

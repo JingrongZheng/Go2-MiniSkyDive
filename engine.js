@@ -141,53 +141,124 @@ function waypoint(grid,s,goal){
   return null;
 }
 
-class Simulator {
-  state={x:6.5,y:8.3,a:0,pose:'站立',gear:0,locked:false,taken:false,
-    action:'',message:'模拟器已就绪'};
-  grid=new Costmap();
-  stop(message){
-    this.task=null;
-    Object.assign(this.state,{action:'',message});
+const Manager=typeof module!=='undefined'?require('./core/control'):ControlManager;
+
+class PoseProvider {
+  constructor(state){this.state=state}
+  read(){const {x,y,a}=this.state;return {x,y,a}}
+}
+class RobotStateProvider {
+  constructor(state){this.state=state}
+  read(){
+    const {pose,locked,taken,action}=this.state;
+    // Simulated motion stops synchronously. Do not infer this on hardware.
+    return {pose,locked,taken,action,isStanding:pose==='站立',isStationary:!action};
   }
+}
+class SimPlant {
+  constructor(state){this.state=state}
+  lock(name){
+    this.state.locked=true;
+    if(name==='接管'||name==='释放')this.state.taken=name==='接管';
+  }
+  unlock(){this.state.locked=false}
+  finish(message){Object.assign(this.state,{action:'',message})}
+}
+class CostmapProvider {
+  grid=new Costmap();
+  constructor(pose){this.pose=pose}
+  update(now){
+    const p=this.pose.read();
+    const data=this.grid.update(p.x,p.y,now,scan(p));
+    this.latest={data,left:origin(p.x),top:origin(p.y),time:now};
+    return data;
+  }
+  read(){return this.latest}
+}
+
+// Simulator adapters write the simulated plant. Only one owns a task.
+class SimExecutor {
+  constructor(sim){this.sim=sim}
+  get state(){return this.sim.state}
+  get latest(){return this.sim.providers.costmap.read()}
+  task=null;
+  stop(message){this.sim.control.stop(message)}
+  requiresStanding(){return true}
+}
+class NavigationExecutor extends SimExecutor {
+  accepts(name){return name.startsWith('导航:')}
   command(name,now){
     const s=this.state;
-    if(this.task?.phases && ['停止','锁定','接管','释放'].includes(name)){
-      s.locked=true;
-      if(name==='接管'||name==='释放')s.taken=name==='接管';
-      this.task.inhibited=true;
-      s.message='已禁止新指令 · 表演继续';
-      return;
-    }
-    if(this.task?.phases)return;
-    if(name==='停止'&&this.task?.nav)return this.stop('导航已取消');
-    if(name==='停止')return this.stop('已停止');
-    if(name==='取消导航'){
-      if(this.task?.nav)this.stop('导航已取消');
-      return;
-    }
-    if(name.startsWith('导航:')){
-      if(s.locked||this.task||s.pose!=='站立')return;
-      const [,u,v]=name.split(':');
-      const nav={x:Number(u),y:Number(v)};
-      const g=this.latest;
-      if(!g||now-g.time>400)return this.stop('地图过期');
-      const reason=goalRejection(g,nav.x,nav.y);
-      if(reason)return this.stop('拒绝导航 · '+reason);
-      if(Math.hypot(nav.x-s.x,nav.y-s.y)<arrivalRadius)return this.stop('已到达');
-      if(!waypoint(g,s,nav))return this.stop('导航受阻');
-      this.task={nav,start:now,last:now};
-      s.action='导航';s.message='导航中';
-      return;
-    }
-    if(name==='接管'||name==='释放'||name==='锁定'){
-      s.locked=true;
-      if(name!=='锁定')s.taken=name==='接管';
-      return this.stop('自动动作已取消');
-    }
-    if(name==='解锁'&&!s.taken){
-      s.locked=false;
-      return;
-    }
+    const [,u,v]=name.split(':');
+    const nav={x:Number(u),y:Number(v)};
+    const g=this.latest;
+    if(!g||now-g.time>400)return this.stop('地图过期');
+    const reason=goalRejection(g,nav.x,nav.y);
+    if(reason)return this.stop('拒绝导航 · '+reason);
+    if(Math.hypot(nav.x-s.x,nav.y-s.y)<arrivalRadius)return this.stop('已到达');
+    if(!waypoint(g,s,nav))return this.stop('导航受阻');
+    this.task={nav,start:now,last:now};
+    s.action='导航';s.message='导航中';
+    return;
+  }
+  step(now){
+    const p=this.task,s=this.state;
+    if(now-this.latest.time>400)return this.stop('导航中止 · 地图过期');
+    if(now-p.start>45000)return this.stop('导航超时');
+    const reason=goalRejection(this.latest,p.nav.x,p.nav.y);
+    if(reason)return this.stop('导航受阻 · '+reason);
+    const point=waypoint(this.latest,s,p.nav);
+    if(!point)return this.stop('导航受阻');
+    const dt=Math.min(.1,(now-p.last)/1000);
+    p.last=now;
+    const dx=point.x-s.x,dy=point.y-s.y;
+    const error=Math.atan2(dx,-dy)-s.a;
+    const turn=Math.atan2(Math.sin(error),Math.cos(error));
+    s.a+=Math.sign(turn)*Math.min(Math.abs(turn),.5*dt);
+    if(Math.abs(turn)>.08)return;
+    const d=Math.min(.30*dt,Math.hypot(dx,dy));
+    const x=s.x+d*Math.sin(s.a),y=s.y-d*Math.cos(s.a);
+    if(costAt(this.latest.data,this.latest.left,this.latest.top,x,y)!==0)
+      return this.stop('导航受阻');
+    for(const i of [-.28,.28])for(const j of [-.28,.28])
+      if(!freeAt(x+i,y+j))return this.stop('导航受阻');
+    s.x=x;s.y=y;
+    if(Math.hypot(p.nav.x-x,p.nav.y-y)<arrivalRadius)this.stop('已到达');
+    return;
+  }
+}
+class ActionExecutor extends SimExecutor {
+  get interruptible(){return !this.task?.phases}
+  accepts(name){return poses.includes(name)||gestures.some(([label])=>label===name)}
+  requiresStanding(name){return !poses.includes(name)}
+  inhibit(){
+    this.task.inhibited=true;
+    this.state.message='已禁止新指令 · 表演继续';
+  }
+  command(name,now){
+    const phases=gestures.find(([label])=>label===name)?.[1];
+    this.task={start:now,seconds:.8*(phases?.length||1),phases};
+    this.state.action=this.state.message=name;
+    this.step(now);
+  }
+  step(now){
+    const p=this.task,s=this.state;
+    const f=Math.min(1,(now-p.start)/(1000*p.seconds));
+    if(f===1){
+      if(poses.includes(s.action))s.pose=s.action;
+      this.stop(s.action+' · 已完成');
+    }else if(p.phases&&!p.inhibited)s.message=s.action+' · '+p.phases[Math.floor(f*p.phases.length)];
+  }
+}
+class DriveExecutor extends SimExecutor {
+  accepts(name){
+    return ['松开','续按','慢速','常速'].includes(name)||moves.some(m=>m[1]===name)||
+      /^(点按|按住|定时):[WASDQE]$/.test(name);
+  }
+  requiresStanding(name){return !['慢速','常速'].includes(name)}
+  canUpdate(name){return this.task.drive&&(['松开','续按'].includes(name)||/^(按住|定时):/.test(name))}
+  command(name,now){
+    const s=this.state;
     // Leased movement is independent of the WebSocket heartbeat.
     if(name==='松开'){
       if(this.task?.hold){
@@ -219,42 +290,17 @@ class Simulator {
     }
     if(this.task||s.locked)return;
     if(name==='慢速'||name==='常速'){s.gear=Number(name==='常速');return}
-    const move=moves.find(m=>m[1]===name),phases=gestures.find(g=>g[0]===name)?.[1];
-    if(!poses.includes(name)&&(!(move||phases)||s.pose!=='站立'))return;
+    const move=moves.find(m=>m[1]===name);
+    if(!move)return;
     const [,,f=0,l=0,t=0]=move||[];
     const da=t*Math.PI/180,dx=f*Math.sin(s.a)+l*Math.cos(s.a),dy=-f*Math.cos(s.a)+l*Math.sin(s.a);
-    const seconds=Math.abs(da)/[.35,.7][s.gear]||Math.hypot(f,l)/[.15,.30][s.gear]||.8*(phases?.length||1);
-    this.task={start:now,seconds,dx,dy,da,x:s.x,y:s.y,a:s.a,phases};
+    const seconds=Math.abs(da)/[.35,.7][s.gear]||Math.hypot(f,l)/[.15,.30][s.gear];
+    this.task={start:now,seconds,dx,dy,da,x:s.x,y:s.y,a:s.a};
     s.action=s.message=name;
     this.step(now);
   }
   step(now){
     const p=this.task,s=this.state;
-    if(!p)return;
-    if(p.nav){
-      if(now-this.latest.time>400)return this.stop('导航中止 · 地图过期');
-      if(now-p.start>45000)return this.stop('导航超时');
-      const reason=goalRejection(this.latest,p.nav.x,p.nav.y);
-      if(reason)return this.stop('导航受阻 · '+reason);
-      const point=waypoint(this.latest,s,p.nav);
-      if(!point)return this.stop('导航受阻');
-      const dt=Math.min(.1,(now-p.last)/1000);
-      p.last=now;
-      const dx=point.x-s.x,dy=point.y-s.y;
-      const error=Math.atan2(dx,-dy)-s.a;
-      const turn=Math.atan2(Math.sin(error),Math.cos(error));
-      s.a+=Math.sign(turn)*Math.min(Math.abs(turn),.5*dt);
-      if(Math.abs(turn)>.08)return;
-      const d=Math.min(.30*dt,Math.hypot(dx,dy));
-      const x=s.x+d*Math.sin(s.a),y=s.y-d*Math.cos(s.a);
-      if(costAt(this.latest.data,this.latest.left,this.latest.top,x,y)!==0)
-        return this.stop('导航受阻');
-      for(const i of [-.28,.28])for(const j of [-.28,.28])
-        if(!freeAt(x+i,y+j))return this.stop('导航受阻');
-      s.x=x;s.y=y;
-      if(Math.hypot(p.nav.x-x,p.nav.y-y)<arrivalRadius)this.stop('已到达');
-      return;
-    }
     if(p.drive){
       const end=Math.min(now,p.until);
       while(p.last<end){
@@ -273,16 +319,24 @@ class Simulator {
     for(const i of [-.28,.28])for(const j of [-.28,.28])
       if(!freeAt(x+i,y+j))return this.stop('遇到障碍，已停止');
     Object.assign(s,{x,y,a:p.a+p.da*f});
-    if(f===1){
-      if(poses.includes(s.action))s.pose=s.action;
-      this.stop(s.action+' · 已完成');
-    }else if(p.phases&&!p.inhibited)s.message=s.action+' · '+p.phases[Math.floor(f*p.phases.length)];
+    if(f===1)this.stop(s.action+' · 已完成');
   }
-  frame(now){
-    const {x,y}=this.state;
-    const data=this.grid.update(x,y,now,scan(this.state));
-    this.latest={data,left:origin(x),top:origin(y),time:now};
-    return data;
+}
+
+class Simulator {
+  state={x:6.5,y:8.3,a:0,pose:'站立',gear:0,locked:false,taken:false,
+    action:'',message:'模拟器已就绪'};
+  constructor(){
+    const pose=new PoseProvider(this.state);
+    this.providers={pose,robotState:new RobotStateProvider(this.state),costmap:new CostmapProvider(pose)};
+    this.control=new Manager(this.providers.robotState,{
+      drive:new DriveExecutor(this),action:new ActionExecutor(this),navigation:new NavigationExecutor(this)
+    },new SimPlant(this.state));
   }
+  get latest(){return this.providers.costmap.read()}
+  get task(){return this.control.task}
+  step(now){this.control.step(now)}
+  command(name,now){this.control.command(name,now)}
+  frame(now){return this.providers.costmap.update(now)}
 }
 if(typeof module!=='undefined')module.exports={Simulator,Costmap,goalRejection};
