@@ -75,17 +75,28 @@ test('stop inhibits commands without truncating a firmware performance',()=>{
 
 test('tap, fixed duration and hold with missed renewal',()=>{
   const r=new Simulator();
-  r.command('点按:W',0);
-  r.step(200);
-  assert.ok(Math.abs(r.state.y-8.2775)<1e-6);
+
   r.command('定时:W',300);
   r.step(1400);
-  assert.ok(Math.abs(r.state.y-8.1275)<1e-6);
+  assert.ok(Math.abs(r.state.y-8.15)<1e-6);
   r.command('按住:W',1500);
   r.command('续按',1700);
   r.step(1900);
   assert.ok(r.task);
   r.step(2200);
   assert.ok(!r.task);
-  assert.ok(Math.abs(r.state.y-8.0525)<1e-6);
+  assert.ok(Math.abs(r.state.y-8.075)<1e-6);
+});
+
+test('keyboard taps use the same distance and angle at both speeds',()=>{
+  for(const speed of ['慢速','常速']){
+    for(const [key,dx,dy,deg] of [['W',0,-.2,0],['S',0,.1,0],['A',0,0,-15],['D',0,0,15],['Q',-.2,0,0],['E',.2,0,0]]){
+      const r=new Simulator();
+      r.command(speed,0);
+      r.command('点按:'+key,0);
+      r.step(2000);
+      const {x,y,a}=r.state;
+      assert.ok(Math.hypot(x-6.5-dx,y-8.3-dy,a-deg*Math.PI/180)<1e-6);
+    }
+  }
 });

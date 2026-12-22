@@ -119,14 +119,16 @@ class Simulator {
       if(this.task?.hold && now<this.task.until)this.task.until=now+300;
       return;
     }
-    const input=/^(按住|点按|定时):([WASDQE])$/.exec(name);
+    const tap=/^点按:([WASDQE])$/.exec(name);
+    if(tap)name=moves.find(m=>m[1].startsWith(directions[tap[1]][0])&&Math.abs(m[4])!==90)[1];
+    const input=/^(按住|定时):([WASDQE])$/.exec(name);
     if(input&&!s.locked&&s.pose==='站立'&&(!this.task||this.task.drive)){
       if(this.task)this.step(now);
       const [,kind,key]=input;
       const [label,f,l,t]=directions[key];
       const speed=[.15,.30][s.gear],omega=[.35,.70][s.gear];
       const hold=kind==='按住';
-      const seconds=hold?Infinity:kind==='定时'?1:.15;
+      const seconds=hold?Infinity:1;
       this.task={drive:true,hold,last:now,until:now+(hold?300:seconds*1000),
         vx:speed*(f*Math.sin(s.a)+l*Math.cos(s.a)),
         vy:speed*(-f*Math.cos(s.a)+l*Math.sin(s.a)),omega:t*omega};
