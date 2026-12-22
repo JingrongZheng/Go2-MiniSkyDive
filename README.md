@@ -67,6 +67,8 @@ npm start
 
 > 只操作标明模拟环境的 Go2 控制台。观察前视图和传感器地图，每次只执行一个动作，等待完成或中断，再根据新画面决策。未知区域不可假定能通行。不得切换真值调试或解除锁定。接管、断连或收到停止请求时立即停止任务，不恢复旧指令。
 
+真机控制台（`robot_bridge/console.html`）配套的 MiniSkydive 系统提示词改造见 [docs/MINISKYDIVE_PROMPT.md](docs/MINISKYDIVE_PROMPT.md)。
+
 ## NX 原生前摄单独预览
 
 在 NX 上使用已支持 GStreamer 的 OpenCV、NumPy 和 aiohttp。复用交接包 shared/lingbot/front_rgb.py，按本机位置调整 PYTHONPATH。不要用不带 GStreamer 的 wheel 替换板载 OpenCV。
