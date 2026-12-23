@@ -2,6 +2,26 @@
 
 2026-12-22，板端报告对应 main 的 ffb0ab8。以下实测来自用户提供的 Jetson Orin NX 报告。Windows 尚未验收。新会话先读本文和 [README](../README.md)，检查当前提交与本地修改，保留未提交工作。若 NX 已部署上述版本，前摄测试无需更新代码。
 
+## 2026-12-23 更新 · 复用机载 LightNav
+
+用户需要在现有控制台调用 Pi Agent 曾经使用的机载视觉语言导航（VLN）。MiniSkydive 负责语音、意图和 GUI 操作，NX 运行专用导航模型和运动控制，不需要启动 Pi Agent 重新理解对话。先做下列只读核查，再用模拟执行器联调。本文不授权真机运动。
+
+**版本区别**：main 在 33de758 时已新增 robot_bridge/console.html、console.py、bev.py、trial.py 和 [真机提示词](MINISKYDIVE_PROMPT.md)。4176 控制台存在真实运动入口，方向按钮和 2.5 秒按钮用于避开键盘焦点冲突。下文“键盘驾驶”和 4173 的行为只适用于模拟器。不要将真机提示词中的启用步骤用于只读验收。
+
+### Windows Agent 通过 SSH 确认的事项
+
+1. 对照板端实际安装的 go2-tool、~/go2-dialogue/shared/agent/go2_tools.py 及同级 shared/lightnav/。交接包有封装，缺 lightnav_runner.py。查找实际 runner，核对 read_lightnav_state、任务标识、终态、取消确认、模型服务、前摄来源、超时与接管退出路径。检查状态读取无副作用后才使用 lightnav-status。不可记录密钥或原始现场数据。
+2. 核查 trial.py 的 ownership() 和 NX 服务依赖。当前代码要求 go2-rc-guard 独立 active、go2-dialogue inactive。历史报告显示守护进程曾属于对话服务组。只读检查实际部署，不要停服务、删标志或绕过门禁。另查 LightNav 是否依赖对话服务提供功能。trial 的进程锁不能证明独占外部执行器。
+3. 核对后端预览与启动差异。交接版本中 preview_ready 仅表示预检通过，starting_lightnav 仅代表拉起子进程。即使不启用真机，--run-dry-loop 路径也会请求取消已有导航、停止受管模型并清除取消文件。只读阶段不要执行该路径，也不要调用启动或停止工具。
+
+### 接入设计与验收
+
+- 保留短步和定时操作，局部坐标导航使用 nav 系列。跨区域或当前不可见的语义目标使用 LightNav 的 goal，用户明确指定人物跟随时用 follow。示例任务为 “Walk down the corridor to the doorway.” 和 “Follow the person wearing a blue jacket.”。目标丢失或身份不清时停止并询问，不自动改跟其他人。
+- 复用 go2-tool 的 lightnav-start（task-kind、简洁英文 task）、lightnav-status、lightnav-stop。用受限参数数组调用，禁止拼接 shell。视觉航点由 LightNav 产生，BEV 与 MPPI 负责局部避障执行。不要另开相对导航追踪同一目标。
+- 4176 增加视觉导航入口，提供目标导航、人物跟随、取消和状态。优先用可点击任务预设；自由文本要确认焦点并屏蔽驾驶快捷键。只显示启动中、运行中、取消中、已结束、受阻或状态未知，不画目标点、剩余距离、预测轨迹。同步修改普通和实时两套提示词，未启用功能前不提示模型调用。
+- NX 统一仲裁手动、姿态、相对导航和 VLN。切换时先取消旧任务并核实对应进程、运动发布权均已释放。状态过期、取消超时或进程异常时锁定。Space、停止按钮、浏览器断连和物理接管均须覆盖后台任务。接管后不得抢发运动或自动恢复。优先验证已有执行器如何处理取消与失联。
+- 离线测试用假执行器覆盖两类任务、重复启动、旧状态、失联、取消超时、遥控接管和控制权切换。记录实际 runner 版本、状态样例和缺失依赖。经用户另行授权后才进入现场真机运动验证。
+
 ## 可直接交给本地 Agent 的任务
 
 切换系统后，原板端 Agent 将离线。由你在 Windows 本地执行桌面操作，并通过 PowerShell 的 SSH 和 SCP 兼管 Jetson NX，无需等待另一位 Agent。请在 Windows 上完成 MiniSkydive 的安装检查、模拟控制台键盘测试和 NX 原生前摄只读预览。先检查已安装的程序和 SSH 配置，优先复用。用户自行接入模型，缺少模型时独立完成预览与浏览器测试。仅对模拟页面做键鼠动作测试。按下文记录实测、失败原因与未测项。当前授权限于只读真机联调，后续开发计划不代表授权操作机器人。
