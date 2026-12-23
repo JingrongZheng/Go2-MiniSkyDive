@@ -35,19 +35,21 @@ const RGBD=(()=>{
   function preview(frame,id,box,p,grid,now){
     const fail=reason=>({reason,region:[]});
     if(!frame||id!==frame.id||now-frame.time>15000||now<frame.time)return fail('选区帧已过期');
-    if(['x','y','a','pose'].some(k=>frame[k]!==p[k]))return fail('位姿已改变');
+    if(frame.navId!=null){
+      if(frame.navId!==p.navId||frame.pose!==p.pose||now-frame.time>1500)return fail('导航帧已失效');
+    }else if(['x','y','a','pose'].some(k=>frame[k]!==p[k]))return fail('位姿已改变');
     if(!Array.isArray(box)||box.length!==4||!box.every(n=>Number.isFinite(n)&&n>=0&&n<=1))return fail('选区无效');
     const [l,t,r,b]=box.map((n,i)=>Math.round(n*((i%2?K.h:K.w)-1)));
     if(r<l||b<t)return fail('选区无效');
     const seen=connected(grid,p),region=new Set();
-    const ca=Math.cos(p.a),sa=Math.sin(p.a);
+    const ca=Math.cos(frame.a),sa=Math.sin(frame.a);
     let goal=null,best=Infinity,ground=false,blocked='';
     for(let v=Math.max(t,K.cy+1);v<=b;v++)for(let u=l;u<=r;u++){
       const d=frame.depth[v*K.w+u];
       if(!(d>0&&Number.isFinite(d))||Math.abs(frame.height-(v-K.cy)*d/K.f)>.002)continue;
       ground=true;
       const right=(u-K.cx)*d/K.f;
-      const x=p.x+d*sa+right*ca,y=p.y-d*ca+right*sa;
+      const x=frame.x+d*sa+right*ca,y=frame.y-d*ca+right*sa;
       const i=Math.floor(x*10+1e-9)-grid.left,j=Math.floor(y*10+1e-9)-grid.top;
       if(i<0||i>=60||j<0||j>=60)continue;
       const n=j*60+i;

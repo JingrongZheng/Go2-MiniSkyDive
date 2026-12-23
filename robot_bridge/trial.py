@@ -11,9 +11,11 @@ from aiohttp import web, ClientSession, ClientTimeout
 
 clock = time.monotonic
 TIMED_SECONDS = 2.5
+HOLD_LEASE = .30
+HOLD_LIMIT = 10
 POSTURES = {"stand":1004, "sit":1009, "down":1005, "rise":1010}
 SPEEDS = {"normal":(.25,.30), "fast":(.40,.60)}
-STEPS = {"forward":(1,0,0,.20), "back":(-1,0,0,.10),
+STEPS = {"forward":(1,0,0,.30), "back":(-1,0,0,.30),
          "left":(0,1,0,.20), "right":(0,-1,0,.20),
          "ccw":(0,0,1,math.pi/12), "cw":(0,0,-1,math.pi/12),
          "ccw90":(0,0,1,math.pi/2), "cw90":(0,0,-1,math.pi/2)}
@@ -55,10 +57,8 @@ def brake_watch(pipe):
 def check_points(action):
     """Robot-frame FLU sample points (m) for center-point path & directional turns."""
     vx, vy, w, _ = STEPS[action]
-    if vx > 0:
-        return [(d, 0.0) for d in (0.45, 0.50, 0.55, 0.60)]
-    if vx < 0:
-        return [(-d, 0.0) for d in (0.45, 0.50, 0.55)]
+    if vx:
+        return [(vx*d, 0.0) for d in (0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)]
     if vy > 0:
         return [(0.0, d) for d in (0.28, 0.33, 0.38, 0.43, 0.48)]
     if vy < 0:
@@ -116,6 +116,8 @@ class Gate:
         if not self.owner: return
         if fault or now>=self.lease:
             self.lock(fault or '心跳超时')
+        elif self.action and self.kind=='hold' and now>=self.hold_until:
+            self.lock('长按续期超时')
         elif now>=self.deadline:
             if self.action: self.finish(now)
             else: self.lock('空闲 60 秒，已锁定')
@@ -124,7 +126,9 @@ class Gate:
         self.tick(now,fault)
         kind,sep,direction=cmd.partition(':')
         if sep:
-            if kind != 'timed' or direction not in STEPS:
+            if kind not in ('timed','hold') or direction not in STEPS:
+                return
+            if kind=='hold' and direction.endswith('90'):
                 return
             cmd=direction
         else:
@@ -141,6 +145,10 @@ class Gate:
         elif self.owner == client:
             if cmd == 'ping':
                 self.lease = now+.35
+            elif cmd=='renew' and self.action and self.kind=='hold':
+                self.hold_until=now+HOLD_LEASE
+            elif cmd=='release' and self.action and self.kind=='hold':
+                self.finish(now)
             elif cmd in STEPS and not self.action and now>=self.rest_until:
                 self.kind=kind
                 self.action = cmd
@@ -149,6 +157,10 @@ class Gate:
                 if kind=='timed':
                     self.deadline=now+TIMED_SECONDS
                 self.reason = '定时运动 · 2.5 秒' if kind=='timed' else '执行单步'
+                if kind=='hold':
+                    self.deadline=now+HOLD_LIMIT
+                    self.hold_until=now+HOLD_LEASE
+                    self.reason='长按行驶 · 松开停止'
                 self.seq = secrets.token_hex(12)
 
     def velocity(self,action):
@@ -366,7 +378,7 @@ class Bridge:
                 with self.guard:
                     now=clock()
                     fault=self.fault(now)
-                    if packet.get('profile')!='go2-v3' and cmd not in ('ping','stop'):
+                    if packet.get('profile')!='go2-v4' and cmd not in ('ping','stop'):
                         cmd='ignore'
                     if cmd in SPEEDS and not g.owner and packet.get('seq')==g.seq:
                         g.gear=cmd
@@ -384,7 +396,7 @@ class Bridge:
                     state=dict(seq=g.seq,mode=self.mode,takeover=Path('/tmp/go2_rc_takeover').exists(),
                         fault=fault,reason=g.reason,owned=g.owner==client,
                         busy=bool(g.owner),action=g.action or (self.pending and self.pending[0]),clear=self.allowed(),live=self.live,
-                        resting=now<g.rest_until,timed_ms=int(TIMED_SECONDS*1000),profile="go2-v3",gear=g.gear,speeds=SPEEDS,standing=self.standing,brake=bool(self.brake and self.brake.is_alive()))
+                        hold=bool(g.action and g.kind=='hold'),resting=now<g.rest_until,timed_ms=int(TIMED_SECONDS*1000),profile="go2-v4",gear=g.gear,speeds=SPEEDS,standing=self.standing,brake=bool(self.brake and self.brake.is_alive()))
                 await ws.send_json(state)
         finally:
             with self.guard:

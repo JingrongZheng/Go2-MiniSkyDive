@@ -1,13 +1,24 @@
-# MiniSkydive 真机键盘控制
+# Go2 操作指令
 
-Windows 执行器将按键发送给当前前台窗口。输入指令后，先点击控制台右上角「聚焦控制台」，观察下一帧确认「键盘已聚焦」。该按钮只获取焦点。操作员手动启用键盘后，窗口失焦、切换标签或接管时会锁定。方向键图示只显示按键状态，点击不会发送运动指令。
+[通用规则](../prompts/go2-common.md) · [模拟器](../prompts/go2-simulation.md) · [真机](../prompts/go2-real.md)
 
-将以下规则用于 MiniSkydive-Windows/src/skydive_agent 下 agent/prompts.py 的 SHARED_SYSTEM_PROMPT 和 llm/realtime_bridge.py 的 Go2 条目，替换原来的只点击规则。重启 MiniSkydive 后生效。
+## 官方 Skydive
 
-Only for explicitly requested Go2 motion on http://127.0.0.1:4176/, use keyboard control. If the console shows 聚焦控制台, click that focus-only button and recheck. Require 键盘已聚焦 and 停止并锁定 before driving. If locked, ask the operator to enable the keyboard. Never send keys to a text field. Use press for one W/S/A/D/Q/E step, hotkey Shift plus one direction for 2.5 seconds, Space to stop and lock. Never type letters as text. One action per observation. Never queue or retry moves. Stop on focus loss, obstruction, fault, disconnect or RC takeover. Never clear RC takeover.
+在 Skydive 设置的 Custom instructions 中粘贴通用规则与当前场景规则。也可在仓库根目录在 PowerShell 7 中任选以下一条命令复制一份完整指令。切换场景时替换原指令。
 
-## 模拟器 4173 · 中途换目标
+```powershell
+python -X utf8 prompts/compose.py simulation | Set-Clipboard
+python -X utf8 prompts/compose.py real | Set-Clipboard
+```
 
-普通和实时模式均单独追加以下规则，仅用于模拟器。收到换目标指令时先停，确认静止后基于新画面重新框选。仅要求停止时不得再出发。
+## MiniSkydive
 
-Only in the Go2 simulator (127.0.0.1:4173, 本地模拟 or 网络模拟): if the user says stop or changes the destination during 导航中, immediately click 停止 · Space once. Discard the previous goal and pending actions. Wait for a fresh screenshot showing 静止 and 导航已取消 or 已到达. For stop alone, end there. For a new destination, use the NEW camera image to drag a box over reachable ground near that destination. Release starts navigation automatically. Never click the map to confirm. One action per observation. Do not drag while moving, locked, disconnected or taken over. If cancellation is uncertain or the new target is unclear, stay stopped and report. Never use this flow on the real robot.
+普通模式和实时模式在启动时加载同一份规则，按地址区分环境。在仓库根目录运行下方命令，传入包含 src 的 MiniSkydive 安装目录。脚本修改本机两个 Python 入口并写入 go2_rules.py，记录当前 prompts 目录路径。移动仓库或更新 MiniSkydive 后需重新运行。
+
+```powershell
+python -X utf8 prompts/install_miniskydive.py "C:\path\to\MiniSkydive-Windows"
+```
+
+修改 Markdown 后重新启动 MiniSkydive。若只使用官方 Skydive，无需安装 MiniSkydive。
+
+模拟器的 RGB 框选与动态改目标尚未迁移至真机。真机键盘参数对应 go2-v4，部署时需核对前端和控制桥版本。

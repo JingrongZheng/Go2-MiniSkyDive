@@ -27,11 +27,11 @@ test('new free ray removes old obstacle',()=>{
 });
 test('takeover interrupts motion and requires explicit unlock',()=>{
   const r=new Simulator();
-  r.command('前进 20cm',0);
+  r.command('前进 30cm',0);
   r.step(500);
   const y=r.state.y;
   assert.ok(y<8.3);
-  for(const name of ['接管','解锁','释放','前进 20cm'])r.command(name,600);
+  for(const name of ['接管','解锁','释放','前进 30cm'])r.command(name,600);
   r.step(3000);
   assert.equal(r.state.y,y);
   assert.ok(r.state.locked);
@@ -77,20 +77,20 @@ test('tap, fixed duration and hold with missed renewal',()=>{
   const r=new Simulator();
 
   r.command('定时:W',300);
-  r.step(1400);
-  assert.ok(Math.abs(r.state.y-8.15)<1e-6);
-  r.command('按住:W',1500);
-  r.command('续按',1700);
-  r.step(1900);
+  r.step(2800);
+  assert.ok(Math.abs(r.state.y-7.675)<1e-6);
+  r.command('按住:W',3000);
+  r.command('续按',3200);
+  r.step(3400);
   assert.ok(r.task);
-  r.step(2200);
+  r.step(3700);
   assert.ok(!r.task);
-  assert.ok(Math.abs(r.state.y-8.075)<1e-6);
+  assert.ok(Math.abs(r.state.y-7.55)<1e-6);
 });
 
 test('keyboard taps use the same distance and angle at both speeds',()=>{
-  for(const speed of ['慢速','常速']){
-    for(const [key,dx,dy,deg] of [['W',0,-.2,0],['S',0,.1,0],['A',0,0,-15],['D',0,0,15],['Q',-.2,0,0],['E',.2,0,0]]){
+  for(const speed of ['常速','快速']){
+    for(const [key,dx,dy,deg] of [['W',0,-.3,0],['S',0,.3,0],['A',0,0,-15],['D',0,0,15],['Q',-.2,0,0],['E',.2,0,0]]){
       const r=new Simulator();
       r.command(speed,0);
       r.command('点按:'+key,0);
@@ -132,4 +132,21 @@ test('navigation arrives, cancels and never resumes on takeover release',()=>{
   }
   r.command('释放',1200);
   assert.ok(r.state.locked&&!r.task);
+});
+test('drive gear changes linear and angular velocity but not navigation',()=>{
+  for(const [gear,v,w] of [['常速',.25,.3],['快速',.4,.6]]){
+    const r=new Simulator();
+    r.command(gear,0);
+    r.command('按住:W',0);
+    assert.equal(r.task.vy,-v);
+    r.command('停止',5);
+    r.command('定时:A',10);
+    assert.equal(r.task.omega,-w);
+    assert.equal(r.task.until,2510);
+    r.command('停止',15);
+    r.frame(20);
+    r.command('导航:6.5:7.3',20);
+    r.step(120);
+    assert.ok(Math.abs(r.state.y-8.27)<1e-6);
+  }
 });

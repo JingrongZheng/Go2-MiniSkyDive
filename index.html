@@ -13,7 +13,7 @@
 </header>
 <main>
 <section class="feed">
-<h3><b>◉</b> 前视相机 <code>CAM 01</code><time class="right"></time><button id="expand" title="切换全屏">⛶</button></h3>
+<h3><b>◉</b> 前视相机 <button id="wander" aria-pressed="false">移动物体 · 关</button><time class="right"></time><button id="expand" title="切换全屏">⛶</button></h3>
 <div class="view">
 <canvas id="scene" width="960" height="540"></canvas>
 <div class="hud"><i>● SIM</i><span id="heading"></span></div>
@@ -34,13 +34,13 @@
 </section>
 <section class="keys">
 <div><strong>键盘驾驶</strong><button id="stop">停止 · Space</button></div>
-<div>W / S　前进 20 cm · 后退 10 cm</div>
+<div>W / S　前进 / 后退 30 cm</div>
 <div>A / D　左右转 15°　 Q / E　平移 20 cm</div>
-<code>长按持续 · 松开停止 · Shift + 方向键位 1 s</code>
+<code>长按持续 · 松开停止 · Shift + 方向键位 2.5 s</code>
 </section>
 <section class="actions"><h3><b>◇</b> 姿态动作</h3><div id="skills"><button id="library" popovertarget="catalog">动作库 ▴</button></div></section>
-<section class="speed"><h3><b>◴</b> 速度档位</h3>
-<div id="gears"><button aria-pressed="true">慢速 <code>0.15 m/s</code></button><button aria-pressed="false">常速 <code>0.30 m/s</code></button></div></section>
+<section class="speed"><h3><b>◴</b> 驾驶速度</h3>
+<div id="gears"><button aria-pressed="true">常速</button><button aria-pressed="false">快速</button></div></section>
 </main>
 <div id="catalog" popover><h3>动作库 <code class="right">站立时可用 · 模拟</code><button popovertarget="catalog" aria-label="关闭">×</button></h3><div id="gestures"></div></div>
 <script src="core/control.js"></script><script src="engine.js"></script><script src="rgbd.js"></script><script src="sim.js"></script>

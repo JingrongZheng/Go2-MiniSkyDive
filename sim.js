@@ -2,16 +2,23 @@ const $ = s => document.querySelector(s);
 let x=6.5,y=8.3,a=0,pose='站立',locked=false,taken=false,job=null;
 const {sin,cos,PI,floor,min,abs}=Math;
 const scene=$('#scene').getContext('2d');
+let movingTarget=null;
 function ray(angle){
   const dx=sin(angle),dy=-cos(angle);
+  const hit=targetRange(movingTarget,x,y,dx,dy);
   for(let d=.01;d<20;d+=.01){
+    if(d>=hit)return {d:hit,t:'5',u:x+hit*dx,v:y+hit*dy,side:false};
     const u=x+d*dx,v=y+d*dy,t=map[floor(v)]?.[floor(u)];
     if(t!==' ') return {d,t,side:abs(u-Math.round(u))<.01,u,v};
   }
 }
 const gears = [...document.querySelectorAll('#gears button')];
 let gear = 0;
-gears.forEach((el,i)=>el.onclick=()=>command(i?'常速':'慢速'));
+gears.forEach((el,i)=>{
+  const {name,linear,angular}=DriveExecutor.gears[i];
+  el.innerHTML=name+' <code>'+linear.toFixed(2)+' m/s · '+angular.toFixed(2)+' rad/s</code>';
+  el.onclick=()=>command(name);
+});
 let truth=false,cells=new Uint8Array(3600).fill(255),gridX=0,gridY=0;
 $('#sensor').onclick=()=>{
   resetRegion();
@@ -110,7 +117,7 @@ function odometry(){
 }
 let unit,worldToPlot,activeGoal=null;
 plot.onclick=e=>{
-  if(!online||locked||job||held||pose!=='站立')return;
+  if(!ready())return;
   if(!worldToPlot||drag)return;
   const rect=plot.getBoundingClientRect();
   const pixel=new DOMPoint((e.clientX-rect.left)*plot.width/rect.width,
@@ -119,7 +126,7 @@ plot.onclick=e=>{
   navigateXY(u,v);
 };
 function navigateXY(u,v){
-  if(!online||locked||job||held||pose!=='站立')return;
+  if(!ready())return;
   const reason=truth?'真值调试仅查看':performance.now()-lastFrame>400?'地图过期':
     goalRejection({data:cells,left:gridX,top:gridY},u,v);
   if(reason){
@@ -127,8 +134,8 @@ function navigateXY(u,v){
     return;
   }
   resetRegion();
-  activeGoal={x:u,y:v};
-  command('导航:'+u+':'+v);
+  const nav=job==='导航';
+  command(nav?'改目标:'+u+':'+v+':'+activeGoal.id:'导航:'+u+':'+v);
 }
 function toggleMap(){
   $('#zoom').textContent=$('.scan').classList.toggle('large')?'收起':'放大';
@@ -179,23 +186,31 @@ function resetRegion(reason=hint){
   odometry();
 }
 function ready(){
-  return online&&!truth&&!locked&&!job&&!held&&pose==='站立'&&performance.now()-lastFrame<=400;
+  return online&&!truth&&!locked&&(!job||(job==='导航'&&activeGoal))&&!held&&pose==='站立'&&performance.now()-lastFrame<=400;
 }
 function capture(){
   resetRegion();
   if(!ready()){measure.textContent='请在传感器模式下站稳并等待地图更新';return null}
   snapshot=camera.read();
+  snapshot.navId=activeGoal?.id;
   return {...snapshot,depth:snapshot.depth.slice()};
 }
 function boxInk([l,t,r,b]){
   ink.clearRect(0,0,960,540);
+  if(drag&&snapshot)ink.putImageData(snapshot.rgb,0,0);
   ink.save();ink.fillStyle='#55defb26';ink.strokeStyle='#72edff';ink.lineWidth=2;
   ink.fillRect(l,t,r-l,b-t);ink.strokeRect(l,t,r-l,b-t);ink.restore();
 }
 function selectRegion(id,box){
   if(!ready()||!snapshot||snapshot.id!==id)return {reason:'帧失效或地图不可用'};
-  const result=RGBD.preview(snapshot,id,box,{x,y,a,pose},{data:cells,left:gridX,top:gridY},performance.now());
+  const result=RGBD.preview(snapshot,id,box,{x,y,a,pose,navId:activeGoal?.id},{data:cells,left:gridX,top:gridY},performance.now());
   if(!result.region.length&&result.reason==='选区无效'){resetRegion(result.reason);return result}
+  if(job==='导航'){
+    ink.clearRect(0,0,960,540);
+    measure.textContent=result.goal?'导航中 · 拖框可更新目标':result.reason+' · 继续原导航';
+    snapshot=null;
+    return result;
+  }
   preview=result;
   $('#navStatus').textContent=result.goal?'测距预览 · 拖框导航':result.reason;
   $('#result').textContent=result.goal?'已选目标 · 尚未出发':result.reason;
@@ -220,7 +235,8 @@ layer.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||drag||!capture())return;
   drag={start:pointerPixel(e),pointer:e.pointerId,x:e.clientX,y:e.clientY};
   layer.setPointerCapture(e.pointerId);
-  measure.textContent='松开框选即导航 · Esc 取消';
+  ink.putImageData(snapshot.rgb,0,0);
+  measure.textContent=job==='导航'?'冻结选区 · 松开更新目标 · Space 停止':'松开框选即导航 · Esc 取消';
 };
 layer.onpointermove=e=>{if(drag?.pointer===e.pointerId)boxInk(bounds(e))};
 layer.onpointerup=e=>{
@@ -240,7 +256,7 @@ layer.onpointercancel=()=>resetRegion();
 window.addEventListener('blur',()=>{if(drag)resetRegion()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')resetRegion()});
 setInterval(()=>{
-  if(snapshot&&(!ready()||performance.now()-snapshot.time>15000))resetRegion('预览已过期 · 请重新选择');
+  if(snapshot&&(!ready()||performance.now()-snapshot.time>(snapshot.navId!=null?1500:15000)))resetRegion('预览已过期 · 请重新选择');
 },100);
 
 
@@ -290,8 +306,14 @@ function draw(){
     const theta=Math.atan((i-480)/530);
     const {d,t,u,v,side}=ray(a+theta);
     const scale=530/(d*cos(theta)),base=270+height*scale;
-    const h=scale*[0,3,1.85,1.85,.83][t],s=(side?v:u)%1;
+    const h=scale*[0,3,1.85,1.85,.83,1.22][t],s=(side?v:u)%1;
     RGBD.surface(depth,i,base-h,base,d*cos(theta));
+    if(t==='5'){
+      const light=Math.max(0,1-Math.hypot(u-movingTarget.x-.11,v-movingTarget.y+.1)*2.6);
+      c.fillStyle='hsl(322 82% '+(31+light*35)+'%)';c.fillRect(i,base-h,1,h);
+      c.fillStyle='#ffe3f4';c.fillRect(i,base-h*.8,1,h*.07);c.fillRect(i,base-h*.22,1,h*.07);
+      continue;
+    }
     c.fillStyle=['','#9caab7','#32648b','#c25c31','#c6945d'][t];
     c.fillRect(i,base-h,1,h);
     c.fillStyle='rgba(8,16,24,'+min(.75,d*.045+(side?.2:0))+')';
@@ -351,7 +373,13 @@ function render(s){
   ({x,y,a,pose,locked,taken,gear}=s);
   const wasNavigating=job==='导航';
   job=s.action;
-  if(job!=='导航')activeGoal=null;
+  activeGoal=s.navigation||null;
+  const targetChanged=movingTarget?.x!==s.target?.x||movingTarget?.y!==s.target?.y;
+  movingTarget=s.target?{...s.target}:null;
+  $('#wander').textContent=movingTarget?'移动物体 · 开':'移动物体 · 关';
+  $('#wander').setAttribute('aria-pressed',String(!!movingTarget));
+  if(job==='导航'&&!drag)measure.textContent='导航中 · 拖框更新目标 · Space 停止';
+  if(wasNavigating&&!job)measure.textContent=hint;
   if(wasNavigating||job==='导航'||locked||job||s.message.startsWith('拒绝导航')||s.message.startsWith('导航受阻'))
     $('#navStatus').textContent=locked?'已锁定':job==='导航'?'导航中':job?'运动中':s.message;
   else if($('#navStatus').textContent==='已锁定'||$('#navStatus').textContent==='运动中')
@@ -382,11 +410,11 @@ function render(s){
     btn.classList.toggle('current',!!job&&btn.dataset.name===job);
     btn.classList.toggle('selected',btn.textContent===pose);
   });
-  if((changed||job||locked)&&snapshot){
+  if(snapshot&&(locked||snapshot.navId!==activeGoal?.id||(!activeGoal&&(changed||job)))){
     resetRegion("位姿或状态已改变");
     $('#result').textContent=s.message;
   }
-  if(changed)draw();
+  if(changed||targetChanged)draw();
 }
 for(const [name,phases] of gestures){
   const btn=document.createElement('button');
@@ -440,10 +468,18 @@ function receive(grid,s){
   lastFrame=performance.now();
   odometry();
 }
+$('#wander').onclick=()=>{
+  if(!online)return;
+  if(local){local.toggleTarget(performance.now());render(local.state)}
+  else command('切换移动物体');
+};
 draw();
 if(local){
   render(local.state);
-  const update=()=>receive(local.frame(performance.now()),local.state);
+  const update=()=>{
+    receive(local.frame(performance.now()),local.state);
+    if(local.state.target)render(local.state);
+  };
   update();
   setInterval(update,100);
   setInterval(()=>{

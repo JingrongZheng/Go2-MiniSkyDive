@@ -34,14 +34,43 @@ class TrialTests(unittest.TestCase):
 
     def test_distance(self):
         self.g.command('a',self.g.seq,'back',.1,'',self.pose)
-        self.g.progress((-.1,0,0))
+        self.g.progress((-.2,0,0))
+        self.assertEqual(self.g.action,"back")
+        self.g.progress((-.3,0,0))
         self.assertIsNone(self.g.action)
 
-    def test_hold_is_rejected(self):
+    def test_invalid_hold_is_rejected(self):
         g=self.g
-        for cmd in ('hold:forward','renew','timed:forward:9000'):
+        for cmd in ('hold:cw90','renew','timed:forward:9000'):
             g.command('a',g.seq,cmd,.01,'',self.pose)
             self.assertIsNone(g.action)
+
+    def test_hold_needs_separate_renewal(self):
+        g=self.g
+        g.command('a',g.seq,'hold:forward',.01,'',self.pose)
+        self.assertEqual(g.action,'forward')
+        g.command('a',g.seq,'ping',.22,'',self.pose)
+        g.command('b',g.seq,'renew',.23,'',self.pose)
+        g.command('a','stale','renew',.24,'',self.pose)
+        g.command('a',g.seq,'renew',.32,'',self.pose)
+        self.assertIsNone(g.action)
+        self.assertIsNone(g.owner)
+
+    def test_hold_release_fault_and_limit(self):
+        for event in ('release','fault','limit','heartbeat'):
+            g=Gate()
+            g.command('a',g.seq,'arm',0,'',self.pose)
+            g.command('a',g.seq,'hold:back',0,'',self.pose)
+            for n in range(1,100 if event=='limit' else 6):
+                if event!='heartbeat':
+                    g.command('a',g.seq,'ping',n*.1,'',self.pose)
+                g.command('a',g.seq,'renew',n*.1,'',self.pose)
+            if event!='heartbeat': self.assertEqual(g.action,'back')
+            if event=='release': g.command('a',g.seq,'release',.51,'',self.pose)
+            if event=='fault': g.tick(.51,'takeover')
+            if event=='limit': g.tick(10,'')
+            self.assertIsNone(g.action)
+            if event in ('fault','heartbeat'): self.assertIsNone(g.owner)
 
     def test_fixed_duration(self):
         g=self.g
@@ -155,7 +184,7 @@ class TrialTests(unittest.TestCase):
         import math
         for gear,linear,angular in [('normal',.25,.3),('fast',.4,.6)]:
             for cmd,velocity,duration in [
-                ('forward',(linear,0,0),.2/linear),('back',(-linear,0,0),.1/linear),
+                ('forward',(linear,0,0),.3/linear),('back',(-linear,0,0),.3/linear),
                 ('right',(0,-linear,0),.2/linear),('left',(0,linear,0),.2/linear),
                 ('cw',(0,0,-angular),math.pi/12/angular),
                 ('ccw90',(0,0,angular),math.pi/2/angular)]:

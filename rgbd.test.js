@@ -128,3 +128,39 @@ test('arrival disk is checked at selection, dispatch and during motion',()=>{
   assert.match(robot.state.message,/导航受阻/);
   assert.ok(!robot.task);
 });
+test('moving-frame selection uses capture pose, not current pose',()=>{
+  const {p,f,grid}=fixture();
+  f.navId=p.navId=1;
+  p.x+=.2;p.a=.3;
+  const preview=t=>R.preview(f,7,[480/959,429/539,480/959,429/539],p,grid,t);
+  assert.ok(Math.abs(preview(500).goal.x-6.5)<1e-6);
+  assert.ok(preview(1600).reason);
+  p.navId=2;
+  assert.ok(preview(500).reason);
+});
+test('retarget while walking preserves task, rejects invalid updates and cannot restart after stop',()=>{
+  const {Simulator}=require('./engine'),r=new Simulator();
+  r.frame(0);r.command('导航:6.5:6.8',0);r.step(50);
+  const task=r.task,y=r.state.y;
+  r.command('改目标:6.8:6.7:'+task.id,60);
+  assert.equal(r.task,task);
+  assert.equal(task.nav.x,6.8);
+  r.step(100);
+  assert.ok(r.state.y<y);
+  r.command('改目标:99:99:'+task.id,120);
+  assert.equal(task.nav.x,6.8);
+  r.command('停止',130);
+  r.command('改目标:6.5:6.7:'+task.id,140);
+  assert.equal(r.task,null);
+});
+test('moving obstacle appears in simulated lidar, moves, and clears',()=>{
+  const {Simulator}=require('./engine'),r=new Simulator();
+  r.toggleTarget(0);
+  const x=r.state.target.x;
+  const grid=r.frame(0);
+  assert.equal(grid[8*60+30],254);
+  r.frame(100);
+  assert.ok(r.state.target.x>x);
+  r.toggleTarget(200);
+  assert.equal(r.frame(300)[8*60+30],0);
+});

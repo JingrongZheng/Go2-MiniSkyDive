@@ -32,6 +32,7 @@ sockets.on('connection',ws=>{
     const name=data.toString(),now=performance.now();
     if(now-last>600)return shutdown();
     if(name==='ping'){last=now;ws.send('pong')}
+    else if(name==='切换移动物体')robot.toggleTarget(now);
     else robot.command(name,now);
   });
   ws.on('error',shutdown);
