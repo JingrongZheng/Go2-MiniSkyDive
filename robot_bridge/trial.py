@@ -1,4 +1,4 @@
-"""Go2 single-step trial. Only the NX worker may write to the sport interface."""
+"""Go2 drive, posture and local MPPI bridge. Only the NX worker may write to the sport interface."""
 import asyncio
 import math
 import multiprocessing
@@ -96,31 +96,43 @@ class Gate:
         self.reason = '已锁定'
         self.gear = "normal"
         self.deadline = self.lease = 0
+        self.paused = False
         self.rest_until = 0
         self.kind = 'tap'
         self.seq = secrets.token_hex(12)
 
     def lock(self, reason):
         self.owner = self.action = None
+        self.paused=False
         self.reason = reason
         self.seq = secrets.token_hex(12)
 
-    def finish(self,now):
+    def finish(self,now,reason="本步结束"):
         self.action=None
         self.seq=secrets.token_hex(12)
         self.rest_until=now+.5
-        self.deadline=now+60
-        self.reason='本步结束'
+        self.deadline=0
+        self.reason=reason
+
+    def pause(self,now,reason='等待数据恢复'):
+        # Invalidate the current command without transferring control.
+        if self.action:
+            self.finish(now,reason)
+        if not self.paused:
+            self.paused=True
+            self.seq=secrets.token_hex(12)
+            self.reason=reason
 
     def tick(self, now, fault):
         if not self.owner: return
-        if fault or now>=self.lease:
-            self.lock(fault or '心跳超时')
+        if fault in ('遥控接管','takeover','控制权检查失败','停止监控离线','运动监控离线'):
+            self.lock(fault)
+        elif fault or now>=self.lease:
+            self.pause(now,fault or ('运动心跳中断，已停车' if self.action else '等待连接恢复'))
         elif self.action and self.kind=='hold' and now>=self.hold_until:
-            self.lock('长按续期超时')
-        elif now>=self.deadline:
-            if self.action: self.finish(now)
-            else: self.lock('空闲 60 秒，已锁定')
+            self.finish(now,'长按中断，已停车 · 松开后可重新按键')
+        elif self.action and now>=self.deadline:
+            self.finish(now,'导航超时' if self.action=='nav' else '本步结束')
 
     def command(self, client, seq, cmd, now, fault, pose):
         self.tick(now,fault)
@@ -135,16 +147,22 @@ class Gate:
             kind='tap'
         if cmd == 'stop':
             self.lock('停止并锁定')
+        elif cmd=='halt' and self.owner==client:
+            self.finish(now,'已停止')
         elif fault or seq != self.seq:
             return
         elif cmd == 'arm' and not self.owner:
             self.owner = client
-            self.lease,self.deadline = now+.35,now+60
-            self.reason = '键盘已启用'
+            self.lease,self.deadline = now+.35,0
+            self.paused=False
+            self.reason = '已启用'
             self.seq = secrets.token_hex(12)
         elif self.owner == client:
             if cmd == 'ping':
                 self.lease = now+.35
+                self.paused=False
+            elif self.paused:
+                return
             elif cmd=='renew' and self.action and self.kind=='hold':
                 self.hold_until=now+HOLD_LEASE
             elif cmd=='release' and self.action and self.kind=='hold':
@@ -161,7 +179,10 @@ class Gate:
                     self.deadline=now+HOLD_LIMIT
                     self.hold_until=now+HOLD_LEASE
                     self.reason='长按行驶 · 松开停止'
-                self.seq = secrets.token_hex(12)
+                # The press token remains valid until release/timeout. The browser
+                # can renew immediately without waiting for the first round trip.
+                if kind!='hold':
+                    self.seq = secrets.token_hex(12)
 
     def velocity(self,action):
         linear,angular=SPEEDS[self.gear]
@@ -177,11 +198,12 @@ class Gate:
         if self.kind=='tap' and (angle if w else dist) >= target:
             self.finish(clock())
         elif (w and dist>.07) or (not w and angle>.14):
-            self.lock('位姿偏移')
+            self.finish(clock(),'位姿偏移，已停车')
 
 
 class Bridge:
-    def __init__(self, live):
+    def __init__(self, live, navigator=None):
+        self.nav=navigator
         self.live = live
         self.gate = Gate()
         self.guard = threading.RLock()
@@ -211,8 +233,9 @@ class Bridge:
         if not self.gate.action and not self.idle and now>=self.gate.rest_until: return '机体未静止'
         if now-self.grid>.45: return '雷达过期'
         if now-self.camera>.6: return '前摄过期'
+        if self.gate.action=='nav' and (not self.nav or now-self.grid>.35): return '导航地图过期'
         if self.live and (not self.brake or not self.brake.is_alive()): return '停止监控离线'
-        if self.gate.action and self.gate.action not in self.clear: return '障碍或未知区域'
+        if self.gate.action and self.gate.action!='nav' and self.gate.action not in self.clear: return '障碍或未知区域'
         if not self.live: return '预检模式'
         return ''
 
@@ -258,6 +281,7 @@ class Bridge:
                     if d['stamp']!=last:
                         clear=[a for a in STEPS if check_grid(d,a)]
                         with self.guard:
+                            if self.nav: self.nav.observe(d,clock())
                             self.clear,self.grid,last=clear,clock(),d['stamp']
                 except Exception:
                     self.grid=-100
@@ -308,32 +332,49 @@ class Bridge:
                     if self.pending:
                         posture,owner,token=self.pending
                         self.pending=None
-                        if g.owner==owner and g.seq==token and not fault and posture in self.allowed() and pub.get_subscription_count():
+                        if not g.paused and g.owner==owner and g.seq==token and not fault and posture in self.allowed() and pub.get_subscription_count():
                             msg=Request()
                             msg.header.identity.api_id=POSTURES[posture]
                             pub.publish(msg)
                             self.settle=now+5
-                            g.lock('已发送姿态请求，完成情况待确认')
+                            g.finish(now,'姿态请求已发送，等待反馈')
                         else:
-                            g.lock('姿态请求取消')
-                    if g.action:
+                            g.finish(now,'姿态请求取消')
+                    if g.action and g.action!='nav':
                         g.progress(self.pose)
+                    if g.action=='nav' and now>=next_send:
+                        try:
+                            velocity,reason=self.nav.step(now,self.clear)
+                        except Exception:
+                            velocity,reason=None,'导航计算异常'
+                        if velocity is None:
+                            if reason=='已到达':
+                                g.finish(clock())
+                                g.reason=reason
+                            else:
+                                g.finish(clock(),reason)
+                        elif clock()-now>.08:
+                            g.finish(clock(),'规划超时')
+                        else:
+                            g.reason=reason
                     if g.action and now>=next_send:
                         if not pub.get_subscription_count():
-                            g.lock('运动接口离线')
+                            g.finish(clock(),'运动接口离线')
                         else:
                             self.pipe.send(now)
                             if not self.pipe.poll(.06) or self.pipe.recv()!=now:
                                 g.lock('停止监控超时')
                                 continue
+                            if g.action=='nav' and clock()-now>.10:
+                                g.finish(clock(),'导航输出超时')
                             g.tick(clock(),self.fault(clock()))
                             if not g.action:
                                 continue
                             self.sent=True
-                            motor.classicMove(*g.velocity(g.action))
-                            next_send=now+.05
+                            motor.classicMove(*(velocity if g.action=='nav' else g.velocity(g.action)))
+                            next_send=now+(.08 if g.action=='nav' else .05)
                             if motor.error:
-                                g.lock('步态切换失败')
+                                g.finish(clock(),'步态切换失败')
                     if self.sent and not g.action:
                         motor.reset()
                         self.stop(pub,Request)
@@ -364,10 +405,34 @@ class Bridge:
             time.sleep(.025)
         self.sent=False
 
+    def navigate(self,client,packet,now,fault):
+        g=self.gate
+        g.tick(now,fault)
+        if (not self.live or not self.nav or g.paused or fault or self.pending or g.owner!=client
+                or not self.standing or packet.get('seq')!=g.seq or now<g.rest_until
+                or g.action not in (None,'nav') or (not g.action and (self.sent or not self.idle))):
+            return
+        try:
+            error=self.nav.submit(packet,now)
+        except Exception:
+            error='导航初始化失败'
+        if error:
+            if g.action=='nav':
+                g.reason='更新目标失败 · '+error
+                g.seq=secrets.token_hex(12)
+            else:
+                g.finish(now,error)
+            return
+        if not g.action or packet.get('follow') is True:
+            g.deadline=now+45
+        g.kind=g.action='nav'
+        g.reason='跟随中' if packet.get('follow') is True else '导航中'
+        g.seq=secrets.token_hex(12)
+
     async def socket(self,req):
         if req.headers.get('Origin')!='http://127.0.0.1:4176' or req.host!='127.0.0.1:4177':
             raise web.HTTPForbidden()
-        ws=web.WebSocketResponse(max_msg_size=256)
+        ws=web.WebSocketResponse(max_msg_size=256,heartbeat=5)
         await ws.prepare(req)
         client=secrets.token_hex(12)
         g=self.gate
@@ -378,22 +443,33 @@ class Bridge:
                 with self.guard:
                     now=clock()
                     fault=self.fault(now)
+                    if cmd=='arm' and (self.sent or self.pending or not self.allowed()):
+                        cmd='ignore'
                     if packet.get('profile')!='go2-v4' and cmd not in ('ping','stop'):
                         cmd='ignore'
                     if cmd in SPEEDS and not g.owner and packet.get('seq')==g.seq:
                         g.gear=cmd
                         g.lock('档位已更新')
+                    elif cmd=='pause' and g.owner==client:
+                        self.pending=None
+                        g.pause(now,'数据暂不可用，等待恢复')
+                    elif cmd=='nav':
+                        self.navigate(client,packet,now,fault)
                     elif cmd in POSTURES:
                         g.tick(now,fault)
-                        if (not fault and g.owner==client and packet.get('seq')==g.seq
+                        if (not fault and not g.paused and g.owner==client and packet.get('seq')==g.seq
                                 and not g.action and not self.pending and cmd in self.allowed()):
                             g.seq=secrets.token_hex(12)
                             self.pending=(cmd,client,g.seq)
-                    elif not self.pending or cmd=='stop':
+                    elif not self.pending or cmd in ('stop','halt'):
+                        if cmd=='stop' or (cmd=='halt' and g.owner==client):
+                            self.pending=None
                         direction=cmd.partition(':')[2] or cmd
                         if direction not in STEPS or direction in self.allowed():
                             g.command(client,packet.get('seq'),cmd,now,fault,self.pose)
-                    state=dict(seq=g.seq,mode=self.mode,takeover=Path('/tmp/go2_rc_takeover').exists(),
+                    state=dict(map_nav=bool(self.nav and self.live),sticky=True,paused=g.paused,nav_enabled=bool(self.nav and self.live),
+                        goal=self.nav.goal if self.nav and g.action=='nav' else None,
+                        seq=g.seq,mode=self.mode,takeover=Path('/tmp/go2_rc_takeover').exists(),
                         fault=fault,reason=g.reason,owned=g.owner==client,
                         busy=bool(g.owner),action=g.action or (self.pending and self.pending[0]),clear=self.allowed(),live=self.live,
                         hold=bool(g.action and g.kind=='hold'),resting=now<g.rest_until,timed_ms=int(TIMED_SECONDS*1000),profile="go2-v4",gear=g.gear,speeds=SPEEDS,standing=self.standing,brake=bool(self.brake and self.brake.is_alive()))
@@ -411,7 +487,12 @@ if __name__=='__main__':
     parser.add_argument('--live',action='store_true')
     lock=open(Path.home()/'.go2-trial.lock','a')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    bridge=Bridge(parser.parse_args().live)
+    live=parser.parse_args().live
+    navigator=None
+    if live:
+        from navigation import Navigator
+        navigator=Navigator()
+    bridge=Bridge(live,navigator)
     if bridge.live:
         ctx=multiprocessing.get_context('spawn')
         bridge.pipe,child=ctx.Pipe()

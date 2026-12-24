@@ -1,8 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const R=require('./rgbd');
+const {K,planes,surface}=require('./sim-depth');
 function fixture(){
   const p={x:6.5,y:8.3,a:0,pose:'站立'};
-  const f={...p,id:7,time:10,height:.48,depth:R.planes(.48)};
+  const f={...p,id:7,time:10,intrinsics:K,height:.48,depth:planes(.48)};
   const grid={data:new Uint8Array(3600),left:35,top:53};
   const select=(u,v,r=u,b=v)=>R.preview(f,7,[u/959,v/539,r/959,b/539],p,grid,20);
   return {p,f,grid,select};
@@ -17,7 +18,7 @@ test('metric floor, click, edge and yaw',()=>{
 });
 test('nearest obstacle, depth holes, outliers and invalid regions',()=>{
   const {select,f}=fixture();
-  R.surface(f.depth,480,100,500,1);
+  surface(f.depth,480,100,500,1);
   assert.equal(select(480,429).goal,null);
   for(const d of [NaN,0,Infinity,10]){
     f.depth[429*960+480]=d;
@@ -46,16 +47,16 @@ test('moved, stale or mismatched observations',()=>{
   p.x+=.01;assert.ok(check(7,20).reason);
 });
 test('cover crop uses bottom alignment',()=>{
-  assert.deepEqual(R.pixel(240,270,480,540),[480,270]);
-  assert.deepEqual(R.pixel(480,0,960,400),[480,140]);
-  assert.deepEqual(R.pixel(240,135,480,270),[480,270]);
+  assert.deepEqual(R.pixel(240,270,480,540,K),[480,270]);
+  assert.deepEqual(R.pixel(480,0,960,400,K),[480,140]);
+  assert.deepEqual(R.pixel(240,135,480,270,K),[480,270]);
 });
 test('117 degree camera right target stays on the right through navigation',()=>{
   const {Simulator}=require('./engine');
   const robot=new Simulator(),p=robot.state;
   Object.assign(p,{x:7.86,y:5.93,a:117*Math.PI/180});
   robot.frame(0);
-  const f={...p,height:.48,depth:R.planes(.48),id:1,time:0};
+  const f={...p,intrinsics:K,height:.48,depth:planes(.48),id:1,time:0};
   const {goal}=R.preview(f,1,[853/959,425/539,929/959,467/539],p,robot.latest,0);
   assert.ok(goal.left<0&&goal.forward>0);
   robot.command('导航:'+goal.x+':'+goal.y,0);
@@ -74,7 +75,7 @@ test('cancel mid-route, stay stopped, then navigate from a new frame',()=>{
   const robot=new Simulator(),p=robot.state;
   function navigate(id,t,u){
     robot.frame(t);
-    const frame={...p,id,time:t,height:.48,depth:R.planes(.48)};
+    const frame={...p,id,time:t,intrinsics:K,height:.48,depth:planes(.48)};
     const box=[(u-15)/959,420/539,(u+15)/959,438/539];
     const {goal}=R.preview(frame,id,box,p,robot.latest,t);
     assert.ok(goal);

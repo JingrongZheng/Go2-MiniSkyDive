@@ -5,13 +5,24 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import httpx
-from skydive_agent.config import load_config
 
 root = Path(__file__).resolve().parent
-cfg = load_config("config.toml").llm
 origin = "http://127.0.0.1:4176"
-sources = {"/frame.jpg":4174, "/status":4174, "/data":4175}
-files = {"/":root/"console.html", "/style.css":root.parent/"style.css"}
+sources = {"/rgbd":4174, "/frame.jpg":4174, "/status":4174, "/data":4175}
+files = {"/" + name: root.parent / name for name in (
+    "style.css", "core/control.js", "core/navigation.js", "core/console.js", "core/region.js", "rgbd.js")}
+files["/providers.js"] = root / "providers.js"
+files["/hardware.js"] = root / "hardware.js"
+
+
+def hardware_page():
+    template = (root.parent / "index.html").read_text(encoding="utf-8")
+    shared, marker, _ = template.partition("<!-- adapter -->")
+    if not marker:
+        raise ValueError("Missing console adapter slot")
+    return (shared + '<script src="providers.js"></script><script src="hardware.js"></script></html>').encode()
+
+
 busy = threading.Lock()
 local = httpx.Client(trust_env=False, timeout=1)
 
@@ -37,8 +48,10 @@ class Console(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Host") != origin[7:]:
             return self.send_error(403)
+        if self.path == "/":
+            return self.reply(hardware_page(), "text/html; charset=utf-8")
         if self.path in files:
-            return self.reply(files[self.path].read_bytes(), "text/html; charset=utf-8" if self.path=="/" else "text/css")
+            return self.reply(files[self.path].read_bytes(), "text/javascript; charset=utf-8" if self.path.endswith(".js") else "text/css")
         if self.path not in sources:
             return self.send_error(404)
         try:
@@ -54,6 +67,8 @@ class Console(BaseHTTPRequestHandler):
         if not busy.acquire(False):
             return self.send_error(409)
         try:
+            from skydive_agent.config import load_config
+            cfg = load_config("config.toml").llm
             if fetch("/status").json()["takeover"]:
                 return self.send_error(423)
             frame = fetch("/frame.jpg")
@@ -79,7 +94,7 @@ class Console(BaseHTTPRequestHandler):
                 json={"model":cfg.model,"max_tokens":350,"messages":[{"role":"user","content":parts}]})
             answer = r.raise_for_status().json()["choices"][0]["message"]["content"]
             self.reply(answer.encode(),"text/plain; charset=utf-8")
-        except (httpx.HTTPError,KeyError,ValueError,TypeError,IndexError,AttributeError):
+        except (ImportError,OSError,httpx.HTTPError,KeyError,ValueError,TypeError,IndexError,AttributeError):
             self.send_error(502)
         finally:
             busy.release()

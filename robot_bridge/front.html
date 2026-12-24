@@ -1,14 +1,14 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<title>Go2 · 前摄只读预览</title>
+<title>Go2 · D435 只读预览</title>
 <style>
 body{margin:4vh auto;width:min(92vw,1200px);background:#101419;color:#dee7ed;font:16px Arial,sans-serif}
 header,footer{display:flex;justify-content:space-between;align-items:center}
 canvas{width:100%;background:#060a0d;margin:20px 0;border-radius:14px}
 strong{color:#bef76c}#rc{color:#ffba77}
 </style>
-<header><h2>Go2 / 前置广角</h2><strong>只读 · 鱼眼校正</strong><span id="rc"></span></header>
-<canvas width="640" height="352"></canvas>
-<footer><span id="info">正在连接</span><span>CAM 01　640 × 352</span></footer>
+<header><h2>Go2 / D435 RGB-D</h2><strong>只读 · 深度对齐至彩色</strong><span id="rc"></span></header>
+<canvas width="640" height="480"></canvas>
+<footer><span id="info">正在连接</span><span>CAM 01　640 × 480</span></footer>
 <script>
 const ctx=document.querySelector('canvas').getContext('2d');
 const info=document.querySelector('#info'),rc=document.querySelector('#rc');
@@ -32,7 +32,7 @@ async function poll(){
 setInterval(()=>{
   if(previous && performance.now()-seen>800){
     previous=null;
-    ctx.clearRect(0,0,640,352);
+    ctx.clearRect(0,0,640,480);
     info.textContent='画面已过期';
   }
 },100);

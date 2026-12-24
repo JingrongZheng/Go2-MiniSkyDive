@@ -1,6 +1,8 @@
-// Synchronous command arbitration. A hardware adapter must also verify
-// cancellation acknowledgement and fresh measured standstill before handoff.
+// The active executor retains ownership while a remote stop is unconfirmed.
 class ControlManager {
+  static allowsStart(state,requiresStanding){
+    return state.fresh!==false&&!state.locked&&!state.taken&&state.isStationary&&(!requiresStanding||state.isStanding);
+  }
   constructor(robotState,executors,plant){
     this.plant=plant;
     this.robotState=robotState;
@@ -9,6 +11,16 @@ class ControlManager {
   }
   get task(){return this.active?.task??null}
   stop(message){
+    if(this.pendingStop)return;
+    if(this.active?.task&&this.active.requestStop){
+      const id=this.active.task.id;
+      this.pendingStop={id,message};
+      if(this.active.requestStop(id)!==true)return;
+    }
+    this.finish(message);
+  }
+  finish(message){
+    this.pendingStop=null;
     if(this.active)this.active.task=null;
     this.active=null;
     this.plant.finish(message);
@@ -26,6 +38,7 @@ class ControlManager {
       this.plant.lock(name);
       return this.stop('自动动作已取消');
     }
+    if(this.pendingStop)return;
     if(name==='解锁'){
       if(!state.taken)this.plant.unlock();
       return;
@@ -40,8 +53,8 @@ class ControlManager {
     if(!target)return;
     if(this.active){
       if(target!==this.active||!target.canUpdate?.(name))return;
-    }else if(!state.isStationary)return;
-    if(target.requiresStanding(name)&&!state.isStanding)return;
+      if(target.requiresStanding(name)&&!state.isStanding)return;
+    }else if(!ControlManager.allowsStart(state,target.requiresStanding(name)))return;
     this.active=target;
     try{
       target.command(name,now);
@@ -49,6 +62,12 @@ class ControlManager {
       this.active=target.task?target:null;
     }
   }
-  step(now){this.active?.step(now)}
+  step(now){
+    if(!this.pendingStop)return this.active?.step(now);
+    const {id,message}=this.pendingStop;
+    const state=this.robotState.read();
+    if(this.active.stopAcknowledged(id)===true&&state.fresh===true&&state.isStationary===true)
+      this.finish(message);
+  }
 }
 if(typeof module!=='undefined')module.exports=ControlManager;

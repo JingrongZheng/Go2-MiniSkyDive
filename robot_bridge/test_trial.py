@@ -20,10 +20,43 @@ class TrialTests(unittest.TestCase):
         self.assertIsNone(self.g.owner)
         self.assertIsNone(self.g.action)
 
+    def test_idle_keeps_owner_and_rotates_stale_commands(self):
+        g=self.g
+        for n in range(1,1201):
+            g.command('a',g.seq,'ping',n*.1,'',self.pose)
+        self.assertEqual(g.owner,'a')
+        self.assertFalse(g.paused)
+        seq=g.seq
+        g.tick(122,'')
+        self.assertEqual(g.owner,'a')
+        self.assertTrue(g.paused)
+        self.assertNotEqual(seq,g.seq)
+        g.command('a',g.seq,'forward',122.01,'',self.pose)
+        self.assertIsNone(g.action)
+        g.command('a',g.seq,'ping',122.02,'',self.pose)
+        g.command('a',seq,'forward',122.03,'',self.pose)
+        self.assertIsNone(g.action)
+        g.command('a',g.seq,'forward',122.04,'',self.pose)
+        self.assertEqual(g.action,'forward')
+        g.pause(122.05)
+        self.assertEqual(g.owner,'a')
+        self.assertIsNone(g.action)
+        self.assertTrue(g.paused)
+
+    def test_idle_sensor_delay_and_takeover(self):
+        g=self.g
+        g.tick(.2,'雷达过期')
+        self.assertTrue(g.paused)
+        self.assertEqual(g.owner,'a')
+        g.tick(.3,'遥控接管')
+        self.assertIsNone(g.owner)
+
     def test_lease_cannot_be_revived(self):
         self.g.command('a',self.g.seq,'forward',.1,'',self.pose)
         self.g.command('a',self.g.seq,'ping',.36,'',self.pose)
-        self.assertIsNone(self.g.owner)
+        self.assertEqual(self.g.owner,'a')
+        self.assertTrue(self.g.paused)
+        self.assertIsNone(self.g.action)
 
     def test_takeover(self):
         self.g.command('a',self.g.seq,'cw',.1,'',self.pose)
@@ -54,7 +87,14 @@ class TrialTests(unittest.TestCase):
         g.command('a','stale','renew',.24,'',self.pose)
         g.command('a',g.seq,'renew',.32,'',self.pose)
         self.assertIsNone(g.action)
-        self.assertIsNone(g.owner)
+        self.assertEqual(g.owner,'a')
+        old=g.seq
+        g.command('a',old,'renew',.33,'',self.pose)
+        self.assertIsNone(g.action)
+        for t in (.4,.6,.8):
+            g.command('a',g.seq,'ping',t,'',self.pose)
+        g.command('a',g.seq,'forward',.9,'',self.pose)
+        self.assertEqual(g.action,'forward')
 
     def test_hold_release_fault_and_limit(self):
         for event in ('release','fault','limit','heartbeat'):
@@ -70,7 +110,28 @@ class TrialTests(unittest.TestCase):
             if event=='fault': g.tick(.51,'takeover')
             if event=='limit': g.tick(10,'')
             self.assertIsNone(g.action)
-            if event in ('fault','heartbeat'): self.assertIsNone(g.owner)
+            self.assertEqual(g.owner,None if event=='fault' else 'a')
+
+    def test_repeat_motion_without_rearming(self):
+        g=self.g
+        for i,reason in enumerate(('长按续期超时','障碍或未知区域','雷达过期','姿态等待中，请观察真机','机体未静止')):
+            now=i+0.01
+            g.command('a',g.seq,'ping',now,'',self.pose)
+            g.command('a',g.seq,'ping',now+.01,'',self.pose)
+            token=g.seq
+            g.command('a',token,'hold:forward',now+.02,'',self.pose)
+            self.assertEqual(g.action,'forward')
+            g.command('a',token,'renew',now+.1,'',self.pose)
+            g.tick(now+.2,reason)
+            self.assertIsNone(g.action)
+            self.assertEqual(g.owner,'a')
+            self.assertNotEqual(token,g.seq)
+            g.command('a',token,'renew',now+.21,'',self.pose)
+            self.assertIsNone(g.action)
+        g.command('a',g.seq,'halt',4.25,'',self.pose)
+        self.assertEqual(g.owner,'a')
+        g.command('a',g.seq,'stop',4.26,'',self.pose)
+        self.assertIsNone(g.owner)
 
     def test_fixed_duration(self):
         g=self.g
@@ -89,6 +150,8 @@ class TrialTests(unittest.TestCase):
     def test_inactivity(self):
         for i in range(1,301):
             self.g.command('a',self.g.seq,'ping',i*.2,'',self.pose)
+        self.assertEqual(self.g.owner,'a')
+        self.g.command('a',self.g.seq,'stop',60.01,'',self.pose)
         self.assertIsNone(self.g.owner)
 
     def test_low_pressure(self):
@@ -113,7 +176,7 @@ class TrialTests(unittest.TestCase):
                 g.command('a',None,'stop',.1,'',self.pose)
             else:
                 g.tick(.36 if event=='timeout' else .1,'takeover' if event=='takeover' else '')
-            self.assertIsNone(g.owner)
+            self.assertEqual(g.owner,'a' if event=='timeout' else None)
             self.assertIsNone(g.action)
 
     def test_watchdog_loss(self):

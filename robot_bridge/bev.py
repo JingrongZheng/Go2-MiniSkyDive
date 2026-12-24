@@ -27,6 +27,11 @@ OBS_RAY_RANGE = 8.0
 DROP_Z_MAX = -0.15
 DROP_Z_MIN = -2.00
 DROP_MIN_POINTS = 2
+# Only low, isolated returns just outside the side of the body need confirmation.
+SIDE_MARGIN = 0.10
+SIDE_WEAK_Z_MAX = 0.18
+SIDE_SUPPORT_M = 0.10
+SIDE_HISTORY_S = 0.20
 INFLATION_CELLS = 2.0  # 20 cm at 10 cm/cell
 
 
@@ -57,6 +62,7 @@ def level_rotation(yaw, quat=None):
 class Grid:
     def __init__(self):
         self.origin = None
+        self.side_history = deque(maxlen=2)
         self.seen = np.full((60, 60), -np.inf)
         self.hit = np.zeros((60, 60), np.uint8)
 
@@ -94,7 +100,29 @@ class Grid:
         h = lvl[:, 2] + z if len(lvl) else np.empty((0,), dtype=np.float32)
 
         in_ray_box = (np.abs(lvl[:, 0]) <= OBS_RAY_RANGE) & (np.abs(lvl[:, 1]) <= OBS_RAY_RANGE) if len(lvl) else np.empty((0,), dtype=bool)
-        obs_xy = lvl[in_ray_box & (h >= OBS_Z_MIN) & (h <= OBS_Z_MAX), :2]
+        obs = in_ray_box & (h >= OBS_Z_MIN) & (h <= OBS_Z_MAX)
+        obs_xy = lvl[obs, :2]
+        weak = ((np.abs(base[obs, 0]) <= SELF_X_HALF) &
+                (np.abs(base[obs, 1]) <= SELF_Y_HALF + SIDE_MARGIN) &
+                (h[obs] <= SIDE_WEAK_Z_MAX))
+        pending = np.zeros(len(obs_xy), dtype=bool)
+        # Match in odometry metres, not rolling cell indices. Count observations
+        # before ray clearing so rejected points cannot clear an older obstacle.
+        world = obs_xy @ rot_xy + [x, y]
+        for i in np.flatnonzero(weak):
+            col, row = cell(obs_xy[i])
+            if self.hit[row, col]:
+                continue
+            delta = obs_xy - obs_xy[i]
+            if np.count_nonzero(np.einsum('ij,ij->i', delta, delta) <= SIDE_SUPPORT_M**2) >= 2:
+                continue
+            pending[i] = not any(
+                0 < now-t <= SIDE_HISTORY_S and
+                np.any(np.sum((previous-world[i])**2, axis=1) <= SIDE_SUPPORT_M**2)
+                for t, previous in self.side_history)
+        self.side_history.append((now, world[weak]))
+        tentative = cell(obs_xy[pending])
+        obs_xy = obs_xy[~pending]
         drop_xy = lvl[(h >= DROP_Z_MIN) & (h <= DROP_Z_MAX), :2]
         gnd_mask = (h >= GROUND_Z_MIN) & (h <= GROUND_Z_MAX) & (lvl[:, 0]**2 + lvl[:, 1]**2 <= GROUND_MAX_RANGE**2) if len(lvl) else np.empty((0,), dtype=bool)
         gnd_xy = lvl[gnd_mask, :2]
@@ -142,6 +170,13 @@ class Grid:
                 self.hit[drop_mask] = 1
                 self.seen[drop_mask] = now
 
+        # Discard earlier ground evidence at a tentative hit. Only a later
+        # direct ground return may restore free space. Never erase a drop.
+        if len(tentative):
+            cols, rows = tentative.T
+            unconfirmed = self.hit[rows, cols] == 0
+            self.seen[rows[unconfirmed], cols[unconfirmed]] = -np.inf
+
         unknown = now - self.seen >= 3
         self.hit[unknown] = 0
         if self.hit.any():
@@ -151,8 +186,8 @@ class Grid:
             grid = np.zeros((60, 60), np.uint8)
         grid[self.hit > 0] = 254
         grid[unknown] = 255
-        return dict(grid=grid.ravel().tolist(), center=([x*10,y*10]-origin).tolist(),
-                    x=x, y=y, height=z, yaw=yaw)
+        return dict(side_pending=int(pending.sum()), grid=grid.ravel().tolist(), center=([x*10,y*10]-origin).tolist(),
+                    x=x, y=y, height=z, yaw=yaw, level_rotation=r_level.tolist())
 
 
 class Feed:

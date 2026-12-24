@@ -50,6 +50,58 @@ def _cell(frame, wx, wy):
 
 
 class BevMappingTests(unittest.TestCase):
+    def test_side_singleton_and_repeat_across_cell_boundary(self):
+        for side in (-1, 1):
+            g = bev.Grid()
+            pose = (0, 0, .31, 0)
+            q = np.array([[-.074, side*.270, -.167]], np.float32)
+            floor = np.array([[-.074, side*.27, -.31], [-.074, side*.37, -.31]], np.float32)
+            first = g.update(np.vstack([q, floor]), pose, 1)
+            self.assertEqual(first['side_pending'], 1)
+            self.assertEqual(_cell(first, -.074, side*.27), 255)
+            self.assertEqual(_cell(first, -.074, side*.37), 0)
+            self.assertNotIn(254, first['grid'])
+            second = g.update(floor, pose, 1.06)
+            self.assertEqual(_cell(second, -.074, side*.27), 0)
+            repeated = g.update(np.array([[-.115, side*.306, -.168]], np.float32), pose, 1.13)
+            self.assertEqual(_cell(repeated, -.115, side*.306), 254)
+
+    def test_side_strong_cluster_expiration_and_drop(self):
+        pose = (0, 0, .31, 0)
+        q = [-.074, -.270, -.167]
+        for pts in ([q, [-.09,-.29,-.166]], [[-.074,-.27,-.08]],
+                    [q,[-.074,-.27,-.6],[-.075,-.27,-.6]]):
+            frame = bev.Grid().update(np.array(pts,np.float32),pose,1)
+            self.assertEqual(_cell(frame,-.074,-.27),254)
+        g=bev.Grid()
+        for t in (1.,1.3):
+            self.assertNotIn(254,g.update(np.array([q],np.float32),pose,t)['grid'])
+        for x,y in ((.5,-.27),(-.075,-.41)):
+            frame=bev.Grid().update(np.array([[x,y,-.167]],np.float32),pose,1)
+            self.assertEqual(_cell(frame,x,y),254)
+
+    def test_no_old_ground_reuse_after_unconfirmed_hit(self):
+        pose=(0,0,.31,0)
+        g=bev.Grid()
+        floor=np.array([[-.074,-.27,-.31]],np.float32)
+        g.update(floor,pose,1.)
+        g.update(np.array([[-.074,-.27,-.167]],np.float32),pose,1.06)
+        blind=g.update(np.empty((0,3),np.float32),pose,1.13)
+        self.assertEqual(_cell(blind,-.074,-.27),255)
+        observed=g.update(floor,pose,1.20)
+        self.assertEqual(_cell(observed,-.074,-.27),0)
+
+    def test_side_history_tracks_odometry_and_not_robot(self):
+        q=np.array([[-.074,-.270,-.167]],np.float32)
+        g=bev.Grid()
+        g.update(q,(0,0,.31,0),1.)
+        moved=g.update(q,(.2,0,.31,0),1.06)
+        self.assertEqual(moved['side_pending'],1)
+        q[0,0]-=.12
+        same=g.update(q,(.32,0,.31,0),1.12)
+        self.assertEqual(same['side_pending'],0)
+        self.assertIn(254,same['grid'])
+
     def test_ground_only_rear_marks_free_and_keeps_blind_spot_unknown(self):
         g = bev.Grid()
         # Standing pose z=0.31 m; floor points behind robot at x in [-1.0, -0.5], z=-0.32 m (h=-0.01 m)

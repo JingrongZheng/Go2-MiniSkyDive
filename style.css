@@ -92,6 +92,30 @@ i{color:var(--lime)}
 #stop{padding:6px 13px}
 @media(min-width:981px){.scan{grid-row:1/3}}
 #navStatus{color:var(--lime);text-align:center;font-size:14px;padding-bottom:8px}
-#selection{object-fit:cover;object-position:50% 100%;cursor:crosshair;touch-action:none}
+#selection{object-fit:cover;object-position:50% 100%;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='33' height='33' viewBox='0 0 33 33'%3E%3Cpath d='M1 16.5H32M16.5 1V32' stroke='white' stroke-width='5'/%3E%3Cpath d='M1 16.5H32M16.5 1V32' stroke='%23ef182c' stroke-width='3'/%3E%3C/svg%3E") 16 16,crosshair;touch-action:none}
 #measure{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);background:#09171feb;color:#9cecff;border-radius:6px;padding:7px 10px;font:13px monospace;pointer-events:none;max-width:58%;text-align:center}
 .view .bottom{pointer-events:none}
+
+
+html[data-platform="hardware"] #scene,html[data-platform="hardware"] #path{object-fit:contain;cursor:default}
+.keys{padding:12px 16px;gap:5px}
+.keys p{display:flex;align-items:center;gap:6px;margin:0;color:#c1ced9}
+.keys kbd{background:#262f38;border:1px solid #485464;color:#fff;border-radius:5px;font:600 13px monospace;padding:4px 9px;cursor:pointer;user-select:none}
+.keys kbd:hover{border-color:var(--lime)}
+.keys kbd.on{color:#142000;background:var(--lime);border-color:var(--lime)}
+#gate{color:#ffc373;white-space:normal}
+.status{min-height:56px;height:auto;padding:10px;overflow:auto}
+#result{font-size:14px;flex:1}#coords{text-align:center;color:#bde6f6;font:13px monospace;margin:7px}
+html[data-platform="hardware"] #mode{color:#ffc373}.feed:fullscreen{background:#111}
+@media(min-width:981px){main{grid-template-rows:1.1fr 1fr 165px 96px}}
+#gears button{padding:4px 1px;line-height:18px}
+#gears code{display:block;font-size:12px}
+@media(max-height:800px){.speed h3{height:27px;min-height:27px}}
+
+html:not([data-platform="hardware"]) .realOnly,html:not([data-platform="simulation"]) .simOnly,
+html:not([data-navigation="enabled"]) #selection{display:none}
+html[data-platform="hardware"] #scene,html[data-platform="hardware"] #selection{object-position:center;object-fit:contain}
+#mapNote:before{content:none}
+html[data-platform="hardware"] #measure{color:#ffc373}
+.realOnly{font-size:13px}
+@media(max-width:980px){header{height:auto;flex-wrap:wrap;padding:8px;gap:6px}}

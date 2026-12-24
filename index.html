@@ -6,42 +6,50 @@
 <link rel="stylesheet" href="style.css">
 <header>
 <svg width="44" height="36" viewBox="0 0 44 36" fill="#c0fa69"><path d="M0 30 13 6h9L9 30zm14 0L27 6h9L23 30zm15 0 8-15 7 15z"/></svg>
-<strong>Go2 <span>/</span> MiniSkyDive</strong><small id="link">本地模拟</small>
-<div class="right" id="mode">● AI 驾驶</div>
-<button id="take">模拟遥控器接管</button>
-<button id="lock">▣　停止并锁定</button>
+<strong>Go2 <span>/</span> MiniSkyDive</strong><small id="link">连接中</small>
+<div class="right" id="mode">等待状态</div>
+<button id="focusPad" title="仅聚焦，不启用运动">聚焦控制台</button>
+<button id="take" class="simOnly">模拟遥控器接管</button>
+<button id="lock" disabled>▣　停止并锁定</button>
 </header>
 <main>
 <section class="feed">
-<h3><b>◉</b> 前视相机 <button id="wander" aria-pressed="false">移动物体 · 关</button><time class="right"></time><button id="expand" title="切换全屏">⛶</button></h3>
+<h3><b>◉</b> 前视相机 <button id="wander" class="simOnly" aria-pressed="false">移动物体 · 关</button><time class="right"></time><button id="expand" title="切换全屏">⛶</button></h3>
 <div class="view">
 <canvas id="scene" width="960" height="540"></canvas>
-<div class="hud"><i>● SIM</i><span id="heading"></span></div>
-<div class="cross">＋</div>
+<div class="hud"><i id="live">等待相机</i><span id="heading"></span></div>
+<div class="cross simOnly">＋</div>
 <canvas id="selection" width="960" height="540" aria-label="单击测距 · 框选松开即导航"></canvas>
-<output id="measure" aria-live="polite">RGB-D · 单击测距 · 框选松开即导航</output>
+<output id="measure" aria-live="polite">等待感知能力</output>
 <div class="overlay" hidden></div>
-<div class="bottom"><span id="distance"></span><span id="pose">站立</span></div>
+<div class="bottom simOnly"><span id="distance"></span><span id="pose">站立</span></div>
 </div>
-<div class="status"><b>⌁</b><strong id="state">静止</strong><span id="result" role="status">模拟器已就绪</span></div>
+<div class="status"><b>⌁</b><strong id="state">等待</strong><span id="result" role="status">等待控制台</span></div>
 </section>
 <section class="scan">
-<h3><b>◎</b> 局部导航 <button id="sensor">传感器</button><code class="right" id="total"></code><button id="zoom">放大</button></h3>
-<div class="radar"><canvas id="path" title="单击空闲栅格导航"></canvas><div id="ranges"></div></div>
-<div class="legend"><span>相机视场</span><span>膨胀区</span><span>障碍</span><span>历史轨迹</span>大格 0.5 m</div>
+<h3><b>◎</b> 局部地图 <code>点蓝灰区导航</code> <button id="sensor" class="simOnly">传感器</button><code class="right" id="total"></code><button id="inspect" class="realOnly" title="仅预览拦截格">检查 W ▸</button><button id="zoom">放大</button></h3>
+<div class="radar"><canvas id="path" title="单击空闲栅格导航"></canvas><div id="ranges" class="simOnly"></div></div>
+<div class="legend"><span id="fov">相机视场</span><span id="inflation">膨胀区</span><span>障碍</span><span class="simOnly">历史轨迹</span><span id="mapNote">大格 0.5 m</span></div>
 <div id="coords"></div>
-<div id="navStatus" role="status">单击导航</div>
+<div id="navStatus" role="status">等待地图</div>
 </section>
 <section class="keys">
-<div><strong>键盘驾驶</strong><button id="stop">停止 · Space</button></div>
-<div>W / S　前进 / 后退 30 cm</div>
-<div>A / D　左右转 15°　 Q / E　平移 20 cm</div>
-<code>长按持续 · 松开停止 · Shift + 方向键位 2.5 s</code>
-</section>
-<section class="actions"><h3><b>◇</b> 姿态动作</h3><div id="skills"><button id="library" popovertarget="catalog">动作库 ▴</button></div></section>
-<section class="speed"><h3><b>◴</b> 驾驶速度</h3>
-<div id="gears"><button aria-pressed="true">常速</button><button aria-pressed="false">快速</button></div></section>
+<div><strong>微调 · 可点击或按键</strong><button id="stop" disabled>停止 · Space</button></div>
+<p><kbd>W</kbd><kbd>S</kbd>前进 / 后退 30 cm</p>
+<p><kbd>A</kbd><kbd>D</kbd>左转 / 右转 15° <kbd data-code="TurnLeft90">↺90°</kbd><kbd data-code="TurnRight90">↻90°</kbd></p>
+<p><kbd>Q</kbd><kbd>E</kbd>左移 / 右移 20 cm</p>
+<code id="hint">点按一步 · 定时未连接</code>
+<code id="gate" class="realOnly" role="status">正在连接控制桥…</code></section>
+<section class="actions"><h3><b>◇</b> 姿态动作<span class="realOnly"> · 固件动作可能无法中断</span></h3><div id="skills"><button class="simOnly" id="library" popovertarget="catalog">动作库 ▴</button></div></section>
+<section class="speed"><h3><b>◴</b> 驾驶速度<span class="realOnly"> · 空闲保持启用</span></h3>
+<div id="gears"><button id="normal" disabled>常速 <code></code></button><button id="fast" disabled>快速 <code></code></button></div></section>
 </main>
 <div id="catalog" popover><h3>动作库 <code class="right">站立时可用 · 模拟</code><button popovertarget="catalog" aria-label="关闭">×</button></h3><div id="gestures"></div></div>
-<script src="core/control.js"></script><script src="engine.js"></script><script src="rgbd.js"></script><script src="sim.js"></script>
+<script src="core/navigation.js"></script>
+<script src="rgbd.js"></script>
+<script src="core/console.js"></script>
+<script src="core/region.js"></script>
+<script src="core/control.js"></script>
+<!-- adapter -->
+<script src="engine.js"></script><script src="sim-depth.js"></script><script src="sim.js"></script>
 </html>

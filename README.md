@@ -52,7 +52,7 @@ Provider 提供观测，Core 负责目标计算与控制权协调，Executor 执
 - 运动时点击「模拟遥控器接管」，结束接管后仍须解除锁定，旧动作不会恢复。
 - 试用 MiniSkydive 时可让它观察页面，按 W 一次，等待完成，再右转 15° 并报告航向。模型和语音需另行配置。
 
-此版本仅用于界面评审。页面锁定不能提供真机安全保护。NX 工具、C++ 接管、MPPI、视频流和语音打断均未接入。
+以上入口仅操作模拟器。真机入口配套独立的感知服务与控制桥，已接入机载 MPPI 计算，实机行走和刹停待验收。语音打断不会自动停车。
 
 ## 速度与里程计
 
@@ -100,23 +100,22 @@ npm start
 
 以 engine.js 的 Simulator 为模拟适配器，server.js 管理网络会话。真机需单独验证全局独占控制和现有的独立看门狗，不能照搬按连接创建模拟器的方式。待确认 NX 的时间戳与坐标系、已有代价地图或雷达接口、视频源、运动取消和 C++ 接管状态、MPPI 目标格式。先做只读感知验证，再联调控制。
 
-### MiniSkydive 模拟试用提示
+### GUI Agent
 
-> 只操作标明模拟环境的 Go2 控制台。观察前视图和传感器地图，每次只执行一个动作，等待完成或中断，再根据新画面决策。未知区域不可假定能通行。不得切换真值调试或解除锁定。接管、断连或收到停止请求时立即停止任务，不恢复旧指令。
+[统一提示词及安装方式](docs/MINISKYDIVE_PROMPT.md)适用于模拟器和真机。两者共用 index.html，4173 提供模拟适配器，4176 只提供真机适配器。详见[前端和导航接口](docs/CONSOLE.md)。
 
-真机控制台（`robot_bridge/console.html`）配套的 MiniSkydive 系统提示词改造见 [docs/MINISKYDIVE_PROMPT.md](docs/MINISKYDIVE_PROMPT.md)。
+## NX D435 只读预览
 
-## NX 原生前摄单独预览
-
-在 NX 上使用已支持 GStreamer 的 OpenCV、NumPy 和 aiohttp。复用交接包 shared/lingbot/front_rgb.py，按本机位置调整 PYTHONPATH。不要用不带 GStreamer 的 wheel 替换板载 OpenCV。
+真机使用 RealSense D435 系列 RGB-D。使用原生 librealsense2 C++ SDK、NumPy、OpenCV 和 aiohttp。若板端已有进程占用相机，先核对现有取流接口，避免重复打开设备。
 
 ```sh
-PYTHONPATH="$HOME/go2-lingbot/shared/lingbot:${PYTHONPATH:-}" ~/go2-dialogue/.venv/bin/python3 robot_bridge/front.py
+cd robot_bridge
+g++ -O2 -std=c++17 -fPIC -shared d435.cpp -o libgo2_d435.so -L/usr/local/lib -lrealsense2
+~/go2-dialogue/.venv/bin/python3 -B test_front.py
+~/go2-dialogue/.venv/bin/python3 front.py
 ```
 
-默认只监听 NX 回环地址。在 Windows 上用 SSH 本地转发 4174 端口后访问 http://127.0.0.1:4174/ 。也可以在隔离可信局域网用 --host 指定 NX 局域网地址，服务无认证。仅显示校正画面和接管标志，未检测到文件不代表可安全运动。
-
-取流走 eth10 的 RTP/H.264，1280×720 输入，输出 640×352，单帧 JPEG 轮询上限约 12 fps。复用 FrontRGB 的近似等距模型，独立标定参数需另行核对。预览没有真机控制入口，不能据此标定地面距离。固件动作发布成功不代表完成，断连后状态未知。
+默认监听 NX 回环地址。通过 SSH 转发 4174 端口后访问 http://127.0.0.1:4174/ 。请求彩色和深度 640×480、30 fps，以彩色像素对齐深度，最新样本发布上限 12 Hz。/frame.jpg 提供预览，/rgbd 按需返回同一组样本的彩色和深度。NX D435i 板端回环测试取得 85 组独立帧，约 10 Hz。缺少安装外参时禁止框选导航和地图视场投影。
 
 ## 连续驾驶（仅模拟器）
 
