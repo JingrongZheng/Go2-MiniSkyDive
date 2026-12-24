@@ -4,19 +4,36 @@ This guide walks you through setting up **Go2-SkyDive** on your own **Unitree Go
 
 ---
 
-## Step 1: Prepare Hardware & Network
+## Step 1: Prepare Hardware & Wireless Network
 
 You will need:
 
 1. **Unitree Go2** (EDU / developer edition with Ethernet access to the robot's DDS network and physical remote controller).
-2. **Onboard companion computer** running Ubuntu + ROS 2 (for example, a Jetson Orin NX mounted on the Go2 back rail and wired to the Go2 internal Ethernet interface).
-3. **Intel RealSense D435 or D435i** rigidly mounted facing forward on the robot chassis and connected to the companion computer via a **USB 3.0** cable.
-4. **Operator desktop / laptop** (Windows, macOS, or Linux) with Chrome or Edge and an OpenSSH client to access the onboard services over SSH port forwarding.
+2. **Onboard companion computer** running Ubuntu + ROS 2 (for example, a Jetson Orin NX mounted on the Go2 and wired to the Go2 internal Ethernet interface).
+3. **USB Wi-Fi adapter (Wi-Fi NIC)** plugged into the onboard companion computer so the robot can join the same wireless network as your operator PC (the onboard Ethernet port remains dedicated to the Go2 controller).
+4. **Intel RealSense D435 or D435i** rigidly mounted facing forward on the robot chassis and connected to the companion computer via a **USB 3.0** cable.
+5. **Operator PC** (Windows, macOS, or Linux) running Chrome or Edge (and optionally MiniSkydive / Skydive) on the same Wi-Fi network.
 
-Verify that your operator PC can SSH into the companion computer and that the companion computer can receive ROS 2 topics from the Go2:
+### Communication Topology
+
+```text
+Operator PC (Browser Console + MiniSkydive / Skydive)
+        ▲
+        │  Wi-Fi (encrypted SSH tunnel to onboard computer)
+        ▼
+Jetson Orin NX (USB Wi-Fi Adapter + D435 via USB 3.0 + robot_bridge)
+        ▲
+        │  Internal Ethernet (ROS 2 / CycloneDDS)
+        ▼
+Unitree Go2 Main Controller & Lidar
+```
+
+> **Why SSH tunneling over Wi-Fi?** Onboard `robot_bridge` services listen only locally inside the Jetson Orin NX so unauthenticated motion endpoints are never exposed on the Wi-Fi LAN. Your operator PC connects to the robot's Wi-Fi IP via SSH port forwarding and opens the console locally in the browser.
+
+Connect the onboard computer's USB Wi-Fi adapter to your Wi-Fi network, note its IP address, and verify SSH access and D435 detection from your operator PC:
 
 ```bash
-ssh <user>@<robot-ip>
+ssh <user>@<robot-wifi-ip>
 lsusb | grep -Ei "realsense|D435"
 ```
 
@@ -107,36 +124,36 @@ bash robot_bridge/nx_preflight.sh
 
 Confirm that the D435 USB device, ROS 2 topics, and `go2-rc-guard` status look healthy, and that ports `4174`, `4175`, `4176`, `4177` are free.
 
-### 4.2 Start the Four Onboard Services (Loopback Only)
+### 4.2 Start the Four Onboard Services
 
-All services bind exclusively to `127.0.0.1` so they are never exposed directly to the network:
+Start the services on the onboard computer (they bind locally inside the Jetson by default and are reached via the SSH tunnel in the next step):
 
 | Terminal | Command | Port | Role |
 | --- | --- | --- | --- |
-| 1 | `python3 robot_bridge/front.py --host 127.0.0.1` | `4174` | D435 RGB-D HTTP stream (`/`, `/frame.jpg`, `/rgbd`, `/status`) |
+| 1 | `python3 robot_bridge/front.py` | `4174` | D435 RGB-D stream (`/`, `/frame.jpg`, `/rgbd`, `/status`) |
 | 2 | `python3 robot_bridge/bev.py` | `4175` | ROS 2 ground-separated 6 m × 6 m BEV map (`/`, `/data`) |
 | 3 | `python3 robot_bridge/console.py` | `4176` | Unified hardware web console (`/`) |
 | 4 | `python3 robot_bridge/trial.py` *(no `--live`)* | `4177` | Read-only preflight control bridge (`/trial`) |
 
-### 4.3 Open the Console via SSH Port Forwarding
+### 4.3 Open the Console Over Wi-Fi via SSH Forwarding
 
-From your operator PC, forward ports `4176` and `4177`:
+From your operator PC (on the same Wi-Fi network as the Go2's USB Wi-Fi adapter), create an SSH tunnel for the console (`4176`) and control bridge (`4177`):
 
 ```bash
 ssh -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:4176:127.0.0.1:4176 \
-  -L 127.0.0.1:4177:127.0.0.1:4177 \
-  <user>@<robot-ip>
+  -L 4176:localhost:4176 \
+  -L 4177:localhost:4177 \
+  <user>@<robot-wifi-ip>
 ```
 
-Open `http://127.0.0.1:4176/` in Chrome or Edge and verify:
+Open `http://127.0.0.1:4176` in Chrome or Edge (note: `console.py` and `trial.py` validate `127.0.0.1:4176` as the browser origin for security) and verify:
 
 - Live D435 image updates smoothly and camera FOV cone appears on the right-hand BEV map.
 - Heading-up BEV map shows blue-gray observed ground, orange 20 cm inflation, red obstacles, and black unknown cells.
 - Moving the physical RC controller immediately switches the header badge to RC takeover latched.
 - Dragging a box on the floor displays metric `forward`, `left`, and `height` in read-only measurement mode (press `Esc` to clear).
 
-*(Optional)* Forward `4174` or `4175` as well if you want to inspect the standalone camera page (`http://127.0.0.1:4174/`) or standalone BEV page (`http://127.0.0.1:4175/`).
+*(Optional)* Add `-L 4174:localhost:4174` or `-L 4175:localhost:4175` if you also want to inspect the standalone camera or BEV diagnostic pages.
 
 ---
 
@@ -148,7 +165,7 @@ Once preflight checks are verified, keep the physical remote controller in hand,
 python3 robot_bridge/trial.py --live
 ```
 
-How live control works in the console (`http://127.0.0.1:4176/`):
+How live control works in the browser console:
 
 - **Arming**: The bridge always starts disarmed. Click **聚焦控制台** (*Focus Console*), confirm the status is clear of faults and RC takeover, then click the top-right **启用驾驶与导航** (*Enable Drive & Nav*). Only one browser window can own control at a time (`trial.py` enforces an exclusive lock at `~/.go2-trial.lock`).
 - **Driving**: Use `W`/`S` (30 cm), `Q`/`E` (20 cm), `A`/`D` (15°), `↺90°`/`↻90°` (90°), or `Shift` + direction for 2.5 s timed motion. Switch between Normal (`0.25 m/s, 0.30 rad/s`) and Fast (`0.40 m/s, 0.60 rad/s`) gears while idle.

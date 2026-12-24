@@ -59,13 +59,11 @@
 
 **方式 A：浏览器离线模拟（零依赖）**
 
-克隆仓库后，直接在 Chrome 或 Edge 中打开 [`index.html`](index.html)。如浏览器限制本地 `file://` 脚本访问，可在仓库根目录启动本地静态服务：
+克隆仓库后，直接在 Chrome 或 Edge 中打开 [`index.html`](index.html)。如浏览器限制本地文件访问，可在仓库根目录启动静态服务后访问 `http://localhost:4173`：
 
 ```bash
-python3 -m http.server 4173 --bind 127.0.0.1
+python3 -m http.server 4173
 ```
-
-随后打开 `http://127.0.0.1:4173/`。
 
 **方式 B：网络 WebSocket 模拟（Node.js 22+）**
 
@@ -75,10 +73,10 @@ npm test
 npm start
 ```
 
-- 访问 `http://127.0.0.1:4173/` 使用本地浏览器模拟。
-- 访问 `http://127.0.0.1:4173/?bridge` 使用 WebSocket 网络模拟（每个页面连接拥有独立模拟机器人，10 Hz 雷达代价地图、20 Hz 状态推送与 600 ms 心跳监管）。
+- 访问 `http://localhost:4173` 使用本地浏览器模拟。
+- 访问 `http://localhost:4173/?bridge` 使用 WebSocket 网络模拟（每个页面连接拥有独立模拟机器人，10 Hz 雷达代价地图、20 Hz 状态推送与 600 ms 心跳监管）。
 
-> **安全提示**：`server.js` 默认仅监听 `127.0.0.1`，不含鉴权与 TLS，切勿暴露至公网。如仅在可信隔离局域网测试，可使用 `HOST=0.0.0.0 npm start`。
+> **提示**：模拟服务不含鉴权与 TLS，仅用于本机或受信任的隔离局域网测试（如需局域网访问可设置 `HOST=0.0.0.0`）。
 
 ### 2. 接入 GUI Agent（MiniSkydive / Skydive）
 
@@ -100,9 +98,9 @@ npm start
 
 如需接入真实 Unitree Go2 机器狗，按以下三步完成配置：
 
-1. **硬件准备**：Unitree Go2 + 机载伴随计算单元（如通过以太网连接 Go2 主控的 Jetson Orin NX）+ 通过 USB 3.0 刚性前向安装的 Intel RealSense D435 / D435i。
+1. **硬件与无线通信**：Unitree Go2 + 机载伴随计算单元（如通过有线网口连接 Go2 主控的 Jetson Orin NX）+ **插入机载端的 USB Wi-Fi 网卡**（用于与操控端电脑无线通信）+ 通过 USB 3.0 前向安装的 Intel RealSense D435 / D435i。
 2. **机载环境配置**：在机载端配置 ROS 2 与 Unitree SDK2 ROS 接口、安装 `librealsense2` 与 `g++`、创建 Python 虚拟环境并执行 `pip install -r robot_bridge/requirements.txt`，以及部署独立遥控器接管守护进程。
-3. **预检与启动**：编译 `libgo2_d435.so`，先通过 SSH 端口转发（`4176` / `4177`）在只读预检模式下完成画面与 BEV 链路验证，再启用 `--live` 受控实机运行。
+3. **预检与启动**：编译 `libgo2_d435.so`，在操控端电脑通过 Wi-Fi 建立 SSH 端口转发，先在只读预检模式下完成画面与 BEV 链路验证，再启用 `--live` 受控实机运行。
 
 完整从零配置步骤请参阅 **[真机硬件配置指南](docs/hardware-deployment.md)**。
 
@@ -123,7 +121,7 @@ npm run smoke
 
 - 默认入口（`index.html` 与 `npm start`）**仅运行模拟器**，不会向真机下发任何指令。
 - 真机运动控制必须显式在机载端以 `--live` 启动 `robot_bridge/trial.py`，确保遥控接管守护运行正常、无冲突运动服务运行，并在控制台手动点击启用。
-- 所有机载服务默认仅监听 `127.0.0.1`，仅允许通过可信 SSH 隧道访问。
+- 机载服务不直接暴露在局域网中，操控端通过机器狗的 Wi-Fi 链路建立加密 SSH 隧道进行访问。
 - 外部语音 Agent 的语音打断**不会**自动触发机器狗急停；实机操作期间请始终手持实体遥控器以随时接管。
 
 ## 相关文档

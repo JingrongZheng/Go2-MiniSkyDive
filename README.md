@@ -59,13 +59,11 @@ A unified web console, offline/networked RGB-D & BEV simulator, and onboard Jets
 
 **Option A — Offline Browser Mode (zero dependencies)**
 
-Clone the repository and open [`index.html`](index.html) directly in Chrome or Edge. If your browser blocks local `file://` scripts, serve the folder over localhost:
+Clone the repository and open [`index.html`](index.html) directly in Chrome or Edge. If your browser restricts local file access, start a simple local server in the repository root and open `http://localhost:4173`:
 
 ```bash
-python3 -m http.server 4173 --bind 127.0.0.1
+python3 -m http.server 4173
 ```
-
-Then open `http://127.0.0.1:4173/`.
 
 **Option B — Networked WebSocket Mode (Node.js 22+)**
 
@@ -75,10 +73,10 @@ npm test
 npm start
 ```
 
-- Open `http://127.0.0.1:4173/` for the in-browser simulator.
-- Open `http://127.0.0.1:4173/?bridge` for the WebSocket simulator (each browser tab gets an isolated robot with 10 Hz costmap frames, 20 Hz state updates, and 600 ms heartbeat supervision).
+- Open `http://localhost:4173` for the in-browser simulator.
+- Open `http://localhost:4173/?bridge` for the WebSocket simulator (each browser tab gets an isolated robot with 10 Hz costmap frames, 20 Hz state updates, and 600 ms heartbeat supervision).
 
-> **Security**: `server.js` binds to `127.0.0.1` by default and has no authentication or TLS. Do not expose it to public networks. For isolated LAN testing only, run `HOST=0.0.0.0 npm start`.
+> **Note**: The simulator server has no authentication or TLS and is intended for local or isolated LAN testing only (set `HOST=0.0.0.0` only on a trusted private network).
 
 ### 2. Connect a GUI Agent (MiniSkydive / Skydive)
 
@@ -100,9 +98,9 @@ See [GUI Agent Prompt Setup](docs/prompts.md) for configuration details.
 
 To run the console on a real Unitree Go2, prepare:
 
-1. **Hardware**: Unitree Go2 + onboard companion computer (e.g., Jetson Orin NX connected to Go2 Ethernet) + forward-facing Intel RealSense D435 / D435i over USB 3.0.
+1. **Hardware & Wireless Link**: Unitree Go2 + onboard companion computer (e.g., Jetson Orin NX connected to Go2 via Ethernet) + a **USB Wi-Fi adapter** plugged into the companion computer for wireless communication with your operator PC + a forward-facing Intel RealSense D435 / D435i over USB 3.0.
 2. **Onboard Software**: ROS 2 + Unitree SDK2 ROS interfaces, `librealsense2` + `g++`, Python 3 (`pip install -r robot_bridge/requirements.txt`), and an independent RC takeover guard service.
-3. **Preflight & Launch**: Compile `libgo2_d435.so`, verify sensor streams in read-only preflight mode over SSH port forwarding (`4176` / `4177`), and then enable `--live` supervised control.
+3. **Preflight & Launch**: Compile `libgo2_d435.so`, connect from your operator PC over the Wi-Fi link via SSH port forwarding to verify perception in read-only preflight mode, and then enable `--live` supervised control.
 
 Follow the step-by-step **[Hardware Setup Guide](docs/hardware-deployment.md)** to configure your robot from scratch.
 
@@ -123,7 +121,7 @@ npm run smoke
 
 - Default entrypoints (`index.html` and `npm start`) run **only in simulation** and never communicate with robot hardware.
 - Hardware control requires explicitly running `robot_bridge/trial.py --live` on the onboard computer with the RC guard active, conflicting motion services stopped, and manual arming in the console.
-- All onboard services bind strictly to `127.0.0.1` and must only be accessed over trusted SSH tunnels.
+- Onboard services are accessed exclusively through encrypted SSH tunnels over the robot's Wi-Fi link, rather than exposing raw control ports directly on the network.
 - Voice interruption in external agents does **not** automatically trigger an emergency stop; always keep the physical remote controller in hand during real-robot operation.
 
 ## Documentation

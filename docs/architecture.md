@@ -6,9 +6,9 @@ This document explains the runtime boundaries, module responsibilities, coordina
 
 | Entrypoint | Loaded Modules | Capabilities |
 | --- | --- | --- |
-| `index.html` (local file or `127.0.0.1:4173`) | `index.html`, `core/*`, `sim/engine.js`, `sim/sim-depth.js`, `sim/sim.js` | Offline browser simulation, RGB-D ground drag, BEV navigation, simulated moving obstacle, extended gestures |
-| `127.0.0.1:4173/?bridge` | Same frontend + Node.js WebSocket backend (`/sim` in `server.js`) | Per-connection isolated simulator, 10 Hz costmap & 20 Hz state stream, 600 ms heartbeat timeout |
-| `127.0.0.1:4176` (`robot_bridge/console.py`) | `index.html` template + `core/*`, `robot_bridge/providers.js`, `robot_bridge/hardware.js` | Real D435 RGB-D preview, ROS 2 BEV map, `go2-v4` authorized driving, posture actions, and onboard MPPI navigation |
+| Offline / Local Simulator (`index.html` or port `4173`) | `index.html`, `core/*`, `sim/engine.js`, `sim/sim-depth.js`, `sim/sim.js` | Offline browser simulation, RGB-D ground drag, BEV navigation, simulated moving obstacle, extended gestures |
+| WebSocket Simulator (`/?bridge` on port `4173`) | Same frontend + Node.js WebSocket backend (`/sim` in `server.js`) | Per-connection isolated simulator, 10 Hz costmap & 20 Hz state stream, 600 ms heartbeat timeout |
+| Hardware Console (`robot_bridge/console.py`, port `4176`) | `index.html` template + `core/*`, `robot_bridge/providers.js`, `robot_bridge/hardware.js` | Real D435 RGB-D preview, ROS 2 BEV map, `go2-v4` authorized driving, posture actions, and onboard MPPI navigation (accessed over the robot's Wi-Fi link via SSH forwarding) |
 
 - `robot_bridge/console.py` slices `index.html` at the `<!-- adapter -->` marker and injects only `providers.js` and `hardware.js`. Simulator scripts (`sim/*`) are never served or loaded in hardware mode.
 - URL query parameters never grant hardware access or authorization.
@@ -60,9 +60,9 @@ Served on ports `4174` and `4176` (supports lossless HTTP `gzip` when requested 
 
 JSON metadata includes `intrinsics` (`width`, `height`, `fx`, `fy`, `cx`, `cy`, `model` as `rs2_distortion` enum, `coeffs`), `color_ms`, `depth_ms`, `jpeg_bytes`, and `depth: "float32-le-m"`. The `X-Frame` response header carries the onboard monotonic receive timestamp.
 
-### Configurable Camera Mount (`robot_bridge/providers.js`)
+### D435 Camera Mount Parameters (`robot_bridge/providers.js`)
 
-Default standing-posture effective extrinsics (update these to match your own D435 bracket):
+Standing-posture effective extrinsics used for RGB-D projection:
 
 - `DEFAULT_CAM_OFFSET_M = [0.30, 0.0, 0.098]` (forward, left, and height added to odometry base height, in metres)
 - `DEFAULT_CAM_ELEVATION_DEG = -10.4°` relative to horizontal (camera projection assumes level stance; lidar leveling uses odometry quaternion independently)

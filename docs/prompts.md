@@ -45,4 +45,4 @@ Legacy mode arguments (`simulation`, `real`, `both`) remain accepted for backwar
 
 ## Hardware Compatibility Note
 
-On real-robot consoles (`127.0.0.1:4176`), MPPI navigation capabilities are announced dynamically by the onboard `go2-v4` control bridge. Always keep your browser console and onboard `robot_bridge/trial.py` on the same repository revision.
+On real-robot consoles, MPPI navigation capabilities are announced dynamically by the onboard `go2-v4` control bridge. Always keep your browser console and onboard `robot_bridge/trial.py` on the same repository revision.
