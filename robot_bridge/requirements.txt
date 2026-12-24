@@ -1,0 +1,8 @@
+# Python dependencies for robot_bridge services and unit tests.
+# On Jetson Orin NX, ROS 2 (rclpy, nav_msgs, sensor_msgs, unitree_go, unitree_api)
+# and librealsense2 are provided by the board environment.
+aiohttp>=3.9
+httpx>=0.27
+numpy>=1.24
+opencv-python>=4.2
+Pillow>=10.0

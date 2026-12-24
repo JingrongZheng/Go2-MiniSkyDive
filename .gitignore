@@ -1,4 +1,22 @@
+# Node.js
 node_modules/
+npm-debug.log*
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Native build artifacts
 robot_bridge/libgo2_d435.so
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+.env

@@ -1,10 +1,10 @@
 const http=require('node:http');
 const fs=require('node:fs');
 const {WebSocketServer}=require('ws');
-const {Simulator}=require('./engine');
+const {Simulator}=require('./sim/engine');
 const types={'/':'text/html','/style.css':'text/css'};
 for(const file of ['core/navigation','core/region','core/console','core/control',
-                   'rgbd','engine','sim-depth','sim']){
+                   'core/rgbd','sim/engine','sim/sim-depth','sim/sim']){
   types['/'+file+'.js']='text/javascript';
 }
 const server=http.createServer((req,res)=>{

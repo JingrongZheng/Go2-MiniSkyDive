@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parent
 origin = "http://127.0.0.1:4176"
 sources = {"/rgbd":4174, "/frame.jpg":4174, "/status":4174, "/data":4175}
 files = {"/" + name: root.parent / name for name in (
-    "style.css", "core/control.js", "core/navigation.js", "core/console.js", "core/region.js", "rgbd.js")}
+    "style.css", "core/control.js", "core/navigation.js", "core/console.js", "core/region.js", "core/rgbd.js")}
 files["/providers.js"] = root / "providers.js"
 files["/hardware.js"] = root / "hardware.js"
 

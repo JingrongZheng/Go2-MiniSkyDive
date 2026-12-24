@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {Simulator,Costmap}=require('./engine');
+const {Simulator,Costmap}=require('../sim/engine');
 
 test('single beam clears to hit, inflates known space and leaves shadow unknown',()=>{
   const grid=new Costmap().update(0,0,1,[[Math.PI/2,1.01,true]]);
@@ -38,7 +38,7 @@ test('takeover interrupts motion and requires explicit unlock',()=>{
 });
 
 test('network simulator sends binary frames and drops clients without heartbeat',{timeout:4000},async t=>{
-  const server=require('./server');
+  const server=require('../server');
   const {once}=require('node:events');
   const WebSocket=require('ws');
   server.listen(0,'127.0.0.1');

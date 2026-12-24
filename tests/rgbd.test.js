@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const R=require('./rgbd');
-const {K,planes,surface}=require('./sim-depth');
+const R=require('../core/rgbd');
+const {K,planes,surface}=require('../sim/sim-depth');
 function fixture(){
   const p={x:6.5,y:8.3,a:0,pose:'站立'};
   const f={...p,id:7,time:10,intrinsics:K,height:.48,depth:planes(.48)};
@@ -52,7 +52,7 @@ test('cover crop uses bottom alignment',()=>{
   assert.deepEqual(R.pixel(240,135,480,270,K),[480,270]);
 });
 test('117 degree camera right target stays on the right through navigation',()=>{
-  const {Simulator}=require('./engine');
+  const {Simulator}=require('../sim/engine');
   const robot=new Simulator(),p=robot.state;
   Object.assign(p,{x:7.86,y:5.93,a:117*Math.PI/180});
   robot.frame(0);
@@ -71,7 +71,7 @@ test('117 degree camera right target stays on the right through navigation',()=>
 });
 
 test('cancel mid-route, stay stopped, then navigate from a new frame',()=>{
-  const {Simulator}=require('./engine');
+  const {Simulator}=require('../sim/engine');
   const robot=new Simulator(),p=robot.state;
   function navigate(id,t,u){
     robot.frame(t);
@@ -114,7 +114,7 @@ test('arrival disk is checked at selection, dispatch and during motion',()=>{
   const {grid,select}=fixture();
   grid.data[13*60+29]=115;
   assert.match(select(490,429).reason,/落点过近/);
-  const {Simulator}=require('./engine'),robot=new Simulator();
+  const {Simulator}=require('../sim/engine'),robot=new Simulator();
   const data=robot.frame(0);
   const n=20*60+29;
   data[n]=115;
@@ -140,7 +140,7 @@ test('moving-frame selection uses capture pose, not current pose',()=>{
   assert.ok(preview(500).reason);
 });
 test('retarget while walking preserves task, rejects invalid updates and cannot restart after stop',()=>{
-  const {Simulator}=require('./engine'),r=new Simulator();
+  const {Simulator}=require('../sim/engine'),r=new Simulator();
   r.frame(0);r.command('导航:6.5:6.8',0);r.step(50);
   const task=r.task,y=r.state.y;
   r.command('改目标:6.8:6.7:'+task.id,60);
@@ -155,7 +155,7 @@ test('retarget while walking preserves task, rejects invalid updates and cannot 
   assert.equal(r.task,null);
 });
 test('moving obstacle appears in simulated lidar, moves, and clears',()=>{
-  const {Simulator}=require('./engine'),r=new Simulator();
+  const {Simulator}=require('../sim/engine'),r=new Simulator();
   r.toggleTarget(0);
   const x=r.state.target.x;
   const grid=r.frame(0);

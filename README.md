@@ -1,13 +1,27 @@
-# Go2 / MiniSkyDive
+# Go2-MiniSkyDive
 
-[Windows 本地 Agent 交接与只读验收](docs/WINDOWS_HANDOFF.md)
+[![CI](https://github.com/JingrongZheng/Go2-MiniSkyDive/actions/workflows/ci.yml/badge.svg)](https://github.com/JingrongZheng/Go2-MiniSkyDive/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](package.json)
 
-面向人类和 GUI Agent 的机器人控制台。默认入口运行离线浏览器模拟或独立 Node.js 网络模拟。真机控制桥位于 robot_bridge，需单独部署。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-## 系统架构
+A unified web console, offline/networked RGB-D & BEV simulator, and Jetson Orin NX real-robot bridge for operating a **Unitree Go2** quadruped robot via human operators or GUI agents ([MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) / Skydive).
+
+![Simulation Console](docs/assets/preview.png)
+
+## Highlights
+
+- **Single Shared Console (`index.html`)**: Uses one frontend UI and shared `core/` control & geometry modules across offline browser simulation, networked WebSocket simulation, and real-robot hardware — while strictly isolating simulator code from the hardware console.
+- **RGB-D Ground Region Navigation & Heading-Up BEV**: Click to measure metric distances, drag on the RGB camera feed to select a ground target, or click observed free cells on the 6 m × 6 m heading-up local costmap. Supports live retargeting while moving.
+- **Real-Robot Jetson Orin NX Bridge (`robot_bridge/`)**: Native `librealsense2` C++ aligned RGB-D capture (D435/D435i), ROS 2 ground-separated BEV costmap with drop-off & low side-singleton filtering, MPPI local path tracking, exclusive control ownership, heartbeat supervision, and an independent stop-only brake watchdog.
+- **Unified GUI Agent Prompts (`prompts/`)**: Single capability-based policy shared by Official Skydive and MiniSkydive (both HTTP and realtime modes) across simulation and real hardware.
+- **Zero-Dependency Local Demo**: Open `index.html` directly in a modern browser to test keyboard driving, posture actions, moving obstacles, BEV mapping, and RGB-D region navigation without installing packages.
+
+## System Architecture
 
 ```text
-                  Human / AI Agent
+                  Human / GUI Agent
                          │
                          ▼
                    GUI Console
@@ -30,95 +44,142 @@
        │         │                │         │
        └─────────┴────────────────┴─────────┘
                          │
-                  统一感知与状态反馈
+            Unified Perception & Feedback
                          │
-                  返回 Core / GUI
+                  Back to Core / GUI
 ```
 
-Provider 提供观测，Core 负责目标计算与控制权协调，Executor 执行任务。基础姿态和扩展动作共用 ActionExecutor。停稳由 RobotStateProvider 报告，ControlManager 据此决定是否允许切换任务。
+- **Providers** supply time-stamped observations (`RGB-D`, `Pose`, `Costmap`, `RobotState`).
+- **Core (`core/`)** computes targets, validates reachability, and arbitrates exclusive task ownership.
+- **Executors** carry out driving, posture/gesture actions, and local navigation without overlapping.
 
-独立停车看门狗仅部署在真机端。Go2 控制桥通过 `brake` 上报监控进程存活状态，仅供诊断。控制台遵循 NX 返回的故障和接管状态，不根据该字段另设运动门槛。模拟器保留长按续期、断连处理和任务超时，无需独立看门狗。
+## Quick Start
 
-[官方 Skydive 和 MiniSkydive 共用操作指令](docs/MINISKYDIVE_PROMPT.md) · [RGB-D 操作与重构验收清单](docs/RGBD_NAV_TODO.md)
+### 1. Offline Browser Simulator (Zero Dependencies)
 
-![模拟控制台](preview.png)
+Clone or download the repository and open [`index.html`](index.html) directly in Chrome or Edge.
 
-## Windows 试用
+If your browser restricts `file://` access, serve the root directory locally:
 
-下载 ZIP 并解压，在 Edge 或 Chrome 中打开 index.html。若浏览器限制本地文件，可在该目录用 Python 3 运行 `python -m http.server 4173 --bind 127.0.0.1`，打开 `http://127.0.0.1:4173`。无需安装前端依赖。
+```bash
+python3 -m http.server 4173 --bind 127.0.0.1
+```
 
-- 点按一次方向键位执行一步，执行期间忽略重复运动请求。相机与雷达共用模拟仓库地图，距离按机身中心计算。
-- 点击停止或按空格取消动作。坐下或趴下后需先站立。
-- 运动时点击「模拟遥控器接管」，结束接管后仍须解除锁定，旧动作不会恢复。
-- 试用 MiniSkydive 时可让它观察页面，按 W 一次，等待完成，再右转 15° 并报告航向。模型和语音需另行配置。
+Then open `http://127.0.0.1:4173/`.
 
-以上入口仅操作模拟器。真机入口配套独立的感知服务与控制桥，已接入机载 MPPI 计算，实机行走和刹停待验收。语音打断不会自动停车。
+### 2. Networked WebSocket Simulator (Node.js 22+)
 
-## 速度与里程计
-
-驾驶常速为 0.25 m/s、0.30 rad/s，快速为 0.40 m/s、0.60 rad/s。档位只作用于 DriveExecutor，导航独立设速。动作结束或停止后可换档。
-
-局部导航图以机身为中心，机头始终朝上。读数以启动时的姿态为基准，X 向前、Y 向左，航向顺时针增加。每格 0.5 m，累计里程仅统计平移。刷新页面重置模拟。
-
-## 动作库
-
-站立时点击姿态区的「动作库」，选择打招呼、点头或伸懒腰。三项均为模拟流程，仅在状态栏显示分阶段反馈，不改变里程计。表演期间停止、空格或接管仅禁止新指令，模拟表演结束后仍锁定。真机可用动作和执行时长待确认。
-
-![动作库](library.png)
-
-
-## 局部导航 BEV
-
-- 默认传感器视图中，黑色为未知，蓝灰为已观测空地，红色为回波，橙色为 30 cm 膨胀区。绿色为相机视场，青色为轨迹。点击「传感器」切换完整布局真值调试，再点切回。四向数字是从机身中心测量的距离，可能超出图幅。
-- 相机辅助线按模拟宽度 56 cm 和平地投影，标注 0.5、1、2 m。真机需要重新标定。
-- 点「放大」查看细节，按 Esc 收起。站立、空闲且解锁时，在传感器视图单击已观测空地即可模拟导航。未知、障碍、膨胀区和过期地图均拒绝。仅显示执行状态，蓝线是历史轨迹。
-- 空格或停止按钮取消导航。方向键位优先取消导航，确认空闲后再执行。接管会丢弃目标并锁定。
-- 本地及 WebSocket 模拟器使用四邻域栅格寻路与视线检查，以 0.30 m/s、0.50 rad/s 为上限，不受驾驶档位影响。未连接 NX MPPI，不下发真机指令。
-
-## 网络模拟与测试
-
-安装 Node.js 22 或 24，在项目目录执行以下命令。
-
-```sh
+```bash
 npm ci
 npm test
 npm start
 ```
 
-在浏览器打开 `http://127.0.0.1:4173/?bridge`，确认顶部显示「网络模拟」，点击解除锁定。根路径仍是浏览器独立模拟。每个网络连接有独立的模拟机器人。断开后刷新建立新会话，旧动作不会恢复。
+- **Local browser sim**: `http://127.0.0.1:4173/`
+- **WebSocket bridge sim**: `http://127.0.0.1:4173/?bridge` (each WebSocket client gets an isolated simulated robot with 10 Hz lidar costmap frames, 20 Hz state updates, and 600 ms heartbeat supervision)
 
-默认仅监听回环地址。若要在可信隔离局域网测试，服务端 Linux 可用 `HOST=0.0.0.0 npm start`，Windows 浏览器将地址中的 127.0.0.1 换成服务端 IP。模拟服务没有身份验证或 TLS，不能暴露到公网或连接真机。
+> **Security**: `server.js` binds to `127.0.0.1` by default and has no authentication or TLS. Do not expose it to public networks. For isolated LAN testing only, run `HOST=0.0.0.0 npm start`.
 
-### 数据链路
+### 3. Real-Robot Console (Jetson Orin NX)
 
-- 服务端以 10 Hz 模拟单平面 360 条射线，按里程计位姿投影到轴向固定的 6 m × 6 m 窗口。每格 10 cm，显示网格间距 50 cm。新射线清除旧障碍，同帧命中优先。离窗立即丢弃，3 秒未更新的格子恢复未知。模拟碰撞仍由仓库真值和半宽 28 cm 的方形包围盒判定。
-- WebSocket 路径为 `/sim`。客户端发送 UTF-8 动作名称、常速、快速、停止、接管、释放、锁定、解锁，每 100 ms 发送 ping。服务端回复 pong，超过 600 ms 未见心跳即取消并断开。浏览器连续 800 ms 缺地图或状态也断开。这些是模拟阈值。
-- JSON 状态目标 20 Hz。位置 x 向右、y 向下，单位米，a 从正上方顺时针为正，单位弧度。界面 X、Y 已转换为初始前向与左向。地图紧跟对应状态帧，行优先 3600 字节，左上角栅格索引为 floor(位置 × 10 + 1e-9) − 30。0 空地、1–253 膨胀代价、254 障碍、255 未知。地图净载荷 36 kB/s。
-- 相机仍在浏览器渲染模拟仓库，网络测试不含视频。当前使用理想位姿，无真实点云去地面、传感器标定、IMU 融合或真实避障。屏幕中的运动和接管仅测试交互。
+The hardware stack runs on loopback ports (`4174` camera, `4175` BEV, `4176` console, `4177` control bridge) and is accessed from a desktop browser via SSH port forwarding. See the [Hardware Deployment Guide](docs/hardware-deployment.md) for full setup, preflight checks, and safety procedures.
 
-### 后续 Go2 接入
+## Controls & Capabilities
 
-以 engine.js 的 Simulator 为模拟适配器，server.js 管理网络会话。真机需单独验证全局独占控制和现有的独立看门狗，不能照搬按连接创建模拟器的方式。待确认 NX 的时间戳与坐标系、已有代价地图或雷达接口、视频源、运动取消和 C++ 接管状态、MPPI 目标格式。先做只读感知验证，再联调控制。
+| Feature | Simulator (`4173`) | Hardware Bridge (`4176` / `go2-v4`) |
+| --- | --- | --- |
+| **Discrete Steps** | `W`/`S` 30 cm, `Q`/`E` 20 cm, `A`/`D` 15°, `↺90°`/`↻90°` 90° | `W`/`S` 30 cm, `Q`/`E` 20 cm, `A`/`D` 15°, `↺90°`/`↻90°` 90° |
+| **Timed Motion** | `Shift` + direction (`2.5 s`) | `Shift` + direction (`2.5 s`) |
+| **Drive Speed Gears** | Normal `0.25 m/s, 0.30 rad/s` · Fast `0.40 m/s, 0.60 rad/s` | Normal `0.25 m/s, 0.30 rad/s` · Fast `0.40 m/s, 0.60 rad/s` |
+| **Posture Actions** | Stand, Sit, Lie Down (`站立`, `坐下`, `趴下`) | Stand, Sit, Lie Down, Rise from Sit (`站立`, `坐下`, `趴下`, `坐姿起身`) |
+| **Extended Gestures** | Wave, Nod, Stretch (simulated multi-phase feedback) | Not enabled on hardware |
+| **Navigation** | RGB-D drag & BEV click · 4-neighbor BFS + LOS (`≤ 0.30 m/s, 0.50 rad/s`) | RGB-D drag & BEV click · onboard MPPI (`0.35–2.8 m`, `≤ 0.30 m/s, 0.50 rad/s`) |
+| **Costmap Inflation** | `30 cm` (6 m × 6 m, 10 cm/cell, 3 s expiry) | `20 cm` (6 m × 6 m, 10 cm/cell, 3 s expiry, ground-separated) |
+| **Emergency Stop** | `Space` / Stop button / Simulated RC takeover | `Space` / Stop button / Physical RC takeover + independent brake watchdog |
 
-### GUI Agent
+![Action Library](docs/assets/library.png)
 
-[统一提示词及安装方式](docs/MINISKYDIVE_PROMPT.md)适用于模拟器和真机。两者共用 index.html，4173 提供模拟适配器，4176 只提供真机适配器。详见[前端和导航接口](docs/CONSOLE.md)。
+## GUI Agent Integration
 
-## NX D435 只读预览
+A single rule set ([`prompts/go2-common.md`](prompts/go2-common.md)) works for both simulation and real-robot consoles.
 
-真机使用 RealSense D435 系列 RGB-D。使用原生 librealsense2 C++ SDK、NumPy、OpenCV 和 aiohttp。若板端已有进程占用相机，先核对现有取流接口，避免重复打开设备。
+- **Official Skydive** (copy prompt to clipboard):
+  ```powershell
+  python -X utf8 prompts/compose.py | Set-Clipboard
+  ```
+- **MiniSkydive** (install prompt hooks into your local MiniSkydive checkout):
+  ```powershell
+  python -X utf8 prompts/install_miniskydive.py "C:\path\to\MiniSkydive-Windows"
+  ```
 
-```sh
-cd robot_bridge
-g++ -O2 -std=c++17 -fPIC -shared d435.cpp -o libgo2_d435.so -L/usr/local/lib -lrealsense2
-~/go2-dialogue/.venv/bin/python3 -B test_front.py
-~/go2-dialogue/.venv/bin/python3 front.py
+See [GUI Agent Prompts Guide](docs/prompts.md) for details.
+
+## Project Structure
+
+```text
+Go2-MiniSkyDive/
+├── index.html                   # Shared console entrypoint (offline sim & hardware template)
+├── style.css                    # Console UI stylesheet
+├── server.js                    # Local HTTP + WebSocket simulator server (port 4173)
+├── package.json                 # Node.js package metadata & scripts
+├── core/                        # Shared platform-agnostic console & navigation core
+│   ├── console.js               # UI mounting, keyboard/click bindings, gear & action controls
+│   ├── control.js               # Exclusive task arbitration & remote stop acknowledgement
+│   ├── navigation.js            # Costmap validation, arrival-disk checks, NavigationExecutor
+│   ├── region.js                # RGB-D pointer drag selection & live preview binding
+│   └── rgbd.js                  # Aligned RGB-D back-projection & free-space connectivity
+├── sim/                         # Browser & Node.js simulation backend (never loaded on hardware)
+│   ├── engine.js                # Warehouse map, 360-ray lidar, rolling costmap, Simulator
+│   ├── sim-depth.js             # Synthetic optical-Z depth buffer generator
+│   └── sim.js                   # Browser raycaster renderer, HUD, local/WS adapter
+├── robot_bridge/                # Jetson Orin NX perception, MPPI navigation & control bridge
+│   ├── d435.cpp                 # Native librealsense2 C++ aligned RGB-D capture library
+│   ├── front.py / front.html    # D435 HTTP preview & /rgbd binary stream server (port 4174)
+│   ├── bev.py / bev.html        # ROS 2 ground-separated BEV costmap server (port 4175)
+│   ├── console.py               # Loopback hardware console server (port 4176)
+│   ├── trial.py                 # Exclusive go2-v4 WebSocket control & brake watchdog (port 4177)
+│   ├── navigation.py            # Onboard MPPI path tracker wrapper & safety checks
+│   ├── providers.js             # Hardware BEV, aligned RGB-D & calibration providers
+│   ├── hardware.js              # Hardware browser console adapter
+│   ├── nx_preflight.sh          # Read-only Jetson Orin NX environment preflight check
+│   ├── requirements.txt         # Python dependencies
+│   └── test_*.py                # Python unit tests & D435 hardware check
+├── prompts/                     # Shared Skydive / MiniSkydive prompt policy & installer
+├── tests/                       # Node.js unit test suite
+├── scripts/                     # Optional Playwright end-to-end smoke test
+└── docs/                        # Technical documentation & UI assets
+    ├── architecture.md          # Module interfaces, coordinate frames & wire protocols
+    ├── hardware-deployment.md   # Jetson Orin NX setup, preflight, calibration & safety
+    ├── prompts.md               # Skydive / MiniSkydive setup instructions
+    └── assets/                  # Console screenshots
 ```
 
-默认监听 NX 回环地址。通过 SSH 转发 4174 端口后访问 http://127.0.0.1:4174/ 。请求彩色和深度 640×480、30 fps，以彩色像素对齐深度，最新样本发布上限 12 Hz。/frame.jpg 提供预览，/rgbd 按需返回同一组样本的彩色和深度。NX D435i 板端回环测试取得 85 组独立帧，约 10 Hz。缺少安装外参时禁止框选导航和地图视场投影。
+## Testing
 
-## 连续驾驶（仅模拟器）
+```bash
+# Node.js unit tests (control arbitration, simulator, RGB-D, hardware providers)
+npm test
 
-聚焦网页，W/S 前后，A/D 左右转，Q/E 左右平移。点按 W 前进 30 cm、S 后退 30 cm、Q/E 平移 20 cm、A/D 转向 15°，按住超过 160 ms 开始持续运动，松开、失焦或空格停止。方向单选，持续按住时换键切换方向，不叠加。方向控制仅使用键盘。
+# Python robot_bridge unit tests (BEV mapping, console isolation, MPPI nav, control gate)
+python3 -B -m unittest discover -s robot_bridge -v
 
-MiniSkydive Windows 原生 press 会快速松键。可使用 hotkey shift w 等组合键触发 2.5 秒定时运动，空格可提前停止。不要用文本输入代替按键。连续运动每 100 ms 续按，超过 300 ms 没收到续按，模拟器停止。网页心跳不延长运动。语音打断与键盘松开、急停没有自动联动。
+# Optional Playwright end-to-end smoke test (requires playwright-core, Edge/Chromium, Python, httpx)
+npm run smoke
+```
+
+## Safety Notice
+
+- The default entrypoints (`index.html` and `npm start`) operate **only in simulation** and never communicate with robot hardware.
+- Hardware control requires explicitly launching `robot_bridge/trial.py --live` on Jetson Orin NX with `go2-rc-guard` active, `go2-dialogue` inactive, and manual arming in the console.
+- All hardware services bind strictly to `127.0.0.1` and must only be accessed over trusted SSH tunnels.
+- Voice interruption in external agents does **not** automatically trigger an emergency stop; always keep the physical remote controller ready to take over.
+
+## Documentation
+
+- [Architecture & Protocols](docs/architecture.md)
+- [Hardware Deployment & Calibration](docs/hardware-deployment.md)
+- [GUI Agent Prompts](docs/prompts.md)
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

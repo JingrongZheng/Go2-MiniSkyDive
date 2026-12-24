@@ -18,7 +18,7 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(scripts[-2:], ["providers.js", "hardware.js"])
         for script in scripts:
             self.assertTrue(files["/" + script].is_file())
-        for script in ("engine.js", "sim.js", "sim-depth.js"):
+        for script in ("sim/engine.js", "sim/sim.js", "sim/sim-depth.js", "engine.js", "sim.js", "sim-depth.js"):
             self.assertNotIn(script, scripts)
             self.assertNotIn("/" + script, files)
 

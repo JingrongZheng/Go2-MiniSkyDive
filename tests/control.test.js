@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {Simulator}=require('./engine');
+const {Simulator}=require('../sim/engine');
 
 test('navigation cannot overlap drive or action; cancellation alone cannot prove standstill',()=>{
   const r=new Simulator();

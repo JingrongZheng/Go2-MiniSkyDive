@@ -101,7 +101,7 @@ function scan({x,y,a},target){
   return beams;
 }
 
-const navCore=typeof module!=='undefined'?require('./core/navigation'):Go2Navigation;
+const navCore=typeof module!=='undefined'?require('../core/navigation'):Go2Navigation;
 const {costAt,rejection,arrivalRadius,goalRejection,NavigationExecutor}=navCore;
 
 // Simulator only: find a free path, then select the furthest visible waypoint.
@@ -137,7 +137,7 @@ function waypoint(grid,s,goal){
   return null;
 }
 
-const Manager=typeof module!=='undefined'?require('./core/control'):ControlManager;
+const Manager=typeof module!=='undefined'?require('../core/control'):ControlManager;
 
 class PoseProvider {
   constructor(state){this.state=state}

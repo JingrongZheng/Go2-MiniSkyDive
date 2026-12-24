@@ -1,6 +1,6 @@
 // Aligned RGB-D. Image coordinates are native pixels, depth is optical Z in metres.
 const RGBD=(()=>{
-  const reject=typeof module!=='undefined'?require('./core/navigation').goalRejection:Go2Navigation.goalRejection;
+  const reject=typeof module!=='undefined'?require('./navigation').goalRejection:Go2Navigation.goalRejection;
   // Simulation uses bottom-aligned cover. Hardware uses centered contain.
   function pixel(x,y,w,h,k,fit="cover"){
     const s=fit==="contain"?Math.min(w/k.w,h/k.h):Math.max(w/k.w,h/k.h);

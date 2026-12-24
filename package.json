@@ -1,1 +1,22 @@
-{"name":"go2-sim","private":true,"scripts":{"start":"node server.js","test":"node --test"},"dependencies":{"ws":"^8.23.4"}}
+{
+  "name": "go2-sim",
+  "version": "1.0.0",
+  "description": "Unified web console, RGB-D/BEV simulator, and Jetson Orin NX control bridge for Unitree Go2 and MiniSkyDive GUI agents.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JingrongZheng/Go2-MiniSkyDive.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "smoke": "node scripts/console-smoke.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

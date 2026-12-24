@@ -1,9 +1,9 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {BevProvider,AlignedFrameProvider,robotState,odomGoal}=require('./robot_bridge/providers');
-const RGBD=require('./rgbd');
-const ControlManager=require('./core/control');
-const {NavigationExecutor}=require('./core/navigation');
+const {BevProvider,AlignedFrameProvider,robotState,odomGoal}=require('../robot_bridge/providers');
+const RGBD=require('../core/rgbd');
+const ControlManager=require('../core/control');
+const {NavigationExecutor}=require('../core/navigation');
 
 function fixture(yaw=0){
   const d={x:1.25,y:-.35,yaw,center:[30.5,30.5],stamp:1,skew:0,grid:Array(3600).fill(0)};
@@ -102,7 +102,7 @@ test('remote cancel retains ownership through late acknowledgement and stale fee
 });
 
 test('D435 downward elevation, base height and FOV use the same mount',()=>{
-  const {cameraTransform,cameraCone}=require('./robot_bridge/providers');
+  const {cameraTransform,cameraCone}=require('../robot_bridge/providers');
   const odom={height:.32,level_rotation:[[1,0,0],[0,1,0],[0,0,1]]};
   const m=cameraTransform(odom);
   assert.equal(m[3],.30);
@@ -119,7 +119,7 @@ test('D435 downward elevation, base height and FOV use the same mount',()=>{
 });
 
 test('calibration rejects holes and maps the median sample without a costmap snap',()=>{
-  const {measureBox}=require('./robot_bridge/providers');
+  const {measureBox}=require('../robot_bridge/providers');
   const f={x:1,y:2,a:Math.PI/2,intrinsics:{w:21,h:21,fx:10,fy:10,cx:10,cy:10},
     depth:new Float32Array(441).fill(1),bodyFromCamera:[0,0,1,.30,-1,0,0,0,0,-1,0,.42]};
   f.depth[14*21+15]=8;
@@ -132,7 +132,7 @@ test('calibration rejects holes and maps the median sample without a costmap sna
 });
 
 test('slow stationary drag revalidates on a fresh pair without transferring a moved target',()=>{
-  const {resolveDrag}=require('./robot_bridge/providers');
+  const {resolveDrag}=require('../robot_bridge/providers');
   const f={time:0,x:1,y:2,a:0,intrinsics:{w:41,h:41,fx:100,fy:100,cx:20,cy:0},
     depth:new Float32Array(1681).fill(1),bodyFromCamera:[0,0,1,.3,-1,0,0,0,0,-1,0,.2]};
   const newer={...f,time:2000}
@@ -147,7 +147,7 @@ test('slow stationary drag revalidates on a fresh pair without transferring a mo
 })
 
 test('heading-up BEV maps left, behind and unknown cells in odometry',()=>{
- const {mapPoint}=require('./robot_bridge/providers')
+ const {mapPoint}=require('../robot_bridge/providers')
  const d={yaw:Math.PI/2,x:2,y:3,center:[30,30],grid:Array(3600).fill(0)}
  assert.equal(mapPoint(d,200,300).x,1)
  assert.equal(mapPoint(d,300,400).y,2)
