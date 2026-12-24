@@ -1,10 +1,18 @@
-# Go2-SkyDive
+<p align="center">
+  <img src="docs/assets/logo.jpg" alt="Go2-SkyDive" width="460">
+</p>
 
-[![CI](https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml/badge.svg)](https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](package.json)
+<h1 align="center">Go2-SkyDive</h1>
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+<p align="center">
+  <a href="https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml"><img src="https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Node.js-22%2B-339933.svg" alt="Node.js"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a>
+</p>
 
 A unified web console, offline/networked RGB-D & BEV simulator, and onboard Jetson Orin NX control bridge for operating a **Unitree Go2** quadruped robot with human operators or full-duplex GUI agents such as [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) and Skydive.
 
