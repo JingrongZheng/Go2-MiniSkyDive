@@ -26,34 +26,7 @@ A unified web console, offline/networked RGB-D & BEV simulator, and onboard Jets
 
 ## System Architecture
 
-```text
-                  Human / GUI Agent
-                         │
-                         ▼
-                   GUI Console
-                         │
-                         ▼
-                  ControlManager
-                         │
-       ┌─────────────────┼─────────────────┐
-       ▼                 ▼                 ▼
- DriveExecutor     ActionExecutor    NavigationExecutor
-       │                 │                 │
-       └─────────────────┼─────────────────┘
-                         ▼
-                  Robot / Simulator
-                         │
-       ┌─────────┬───────┴────────┬─────────┐
-       ▼         ▼                ▼         ▼
-     RGBD      Pose            Costmap    RobotState
-    Provider  Provider         Provider   Provider
-       │         │                │         │
-       └─────────┴────────────────┴─────────┘
-                         │
-            Unified Perception & Feedback
-                         │
-                  Back to Core / GUI
-```
+![Go2-SkyDive System Architecture](docs/assets/architecture.webp)
 
 - **Providers** supply time-stamped observations (`RGB-D`, `Pose`, `Costmap`, `RobotState`).
 - **Core** computes targets, validates reachability, and arbitrates exclusive task ownership.

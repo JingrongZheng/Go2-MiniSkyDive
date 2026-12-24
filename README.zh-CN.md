@@ -26,34 +26,7 @@
 
 ## 系统架构
 
-```text
-                  Human / GUI Agent
-                         │
-                         ▼
-                   GUI Console
-                         │
-                         ▼
-                  ControlManager
-                         │
-       ┌─────────────────┼─────────────────┐
-       ▼                 ▼                 ▼
- DriveExecutor     ActionExecutor    NavigationExecutor
-       │                 │                 │
-       └─────────────────┼─────────────────┘
-                         ▼
-                  Robot / Simulator
-                         │
-       ┌─────────┬───────┴────────┬─────────┐
-       ▼         ▼                ▼         ▼
-     RGBD      Pose            Costmap    RobotState
-    Provider  Provider         Provider   Provider
-       │         │                │         │
-       └─────────┴────────────────┴─────────┘
-                         │
-                  统一感知与状态反馈
-                         │
-                  返回 Core / GUI
-```
+![Go2-SkyDive 系统架构](docs/assets/architecture.webp)
 
 - **Provider** 提供带时间戳的感知与状态观测（`RGB-D`、`Pose`、`Costmap`、`RobotState`）。
 - **Core** 负责目标反投影、可达性校验与独占控制权仲裁。
