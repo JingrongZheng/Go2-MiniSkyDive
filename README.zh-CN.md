@@ -102,24 +102,9 @@ npm start
 
 1. **硬件准备**：Unitree Go2 + 机载伴随计算单元（如通过以太网连接 Go2 主控的 Jetson Orin NX）+ 通过 USB 3.0 刚性前向安装的 Intel RealSense D435 / D435i。
 2. **机载环境配置**：在机载端配置 ROS 2 与 Unitree SDK2 ROS 接口、安装 `librealsense2` 与 `g++`、创建 Python 虚拟环境并执行 `pip install -r robot_bridge/requirements.txt`，以及部署独立遥控器接管守护进程。
-3. **标定与预检**：编译 `libgo2_d435.so`，按你自己的支架位置修改 [`robot_bridge/providers.js`](robot_bridge/providers.js) 中的相机外参，先通过 SSH 端口转发（`4176` / `4177`）在只读预检模式下完成画面、BEV 与测距验证，再启用 `--live` 受控实机运行。
+3. **预检与启动**：编译 `libgo2_d435.so`，先通过 SSH 端口转发（`4176` / `4177`）在只读预检模式下完成画面与 BEV 链路验证，再启用 `--live` 受控实机运行。
 
-完整从零配置步骤请参阅 **[真机硬件配置与标定指南](docs/hardware-deployment.md)**。
-
-## 操作与能力对照
-
-| 能力 | 模拟器（`4173`） | Go2 真机控制桥（`4176` / `go2-v4`） |
-| --- | --- | --- |
-| **微调步进** | `W`/`S` 30 cm、`Q`/`E` 20 cm、`A`/`D` 15°、`↺90°`/`↻90°` 90° | `W`/`S` 30 cm、`Q`/`E` 20 cm、`A`/`D` 15°、`↺90°`/`↻90°` 90° |
-| **定时运动** | `Shift` + 方向键（`2.5 s`） | `Shift` + 方向键（`2.5 s`） |
-| **驾驶速度档位** | 常速 `0.25 m/s, 0.30 rad/s` · 快速 `0.40 m/s, 0.60 rad/s` | 常速 `0.25 m/s, 0.30 rad/s` · 快速 `0.40 m/s, 0.60 rad/s` |
-| **基础姿态动作** | 站立、坐下、趴下 | 站立、坐下、趴下、坐姿起身 |
-| **扩展动作库** | 打招呼、点头、伸懒腰（模拟分阶段反馈） | 真机端未启用 |
-| **局部导航** | RGB-D 拖框与 BEV 点选 · 四邻域寻路 + 视线追踪（`≤ 0.30 m/s, 0.50 rad/s`） | RGB-D 拖框与 BEV 点选 · 机载 MPPI（`0.35–2.8 m`，`≤ 0.30 m/s, 0.50 rad/s`） |
-| **代价地图膨胀** | `30 cm`（6 m × 6 m，10 cm/格，3 s 过期） | `20 cm`（6 m × 6 m，10 cm/格，3 s 过期，地面/障碍分离） |
-| **急停与接管** | `Space` / 停止按钮 / 模拟遥控器接管 | `Space` / 停止按钮 / 实体遥控器接管 + 独立停机看门狗 |
-
-![动作库](docs/assets/library.png)
+完整从零配置步骤请参阅 **[真机硬件配置指南](docs/hardware-deployment.md)**。
 
 ## 运行测试
 
@@ -143,7 +128,7 @@ npm run smoke
 
 ## 相关文档
 
-- [真机硬件配置与标定指南](docs/hardware-deployment.md)
+- [真机硬件配置指南](docs/hardware-deployment.md)
 - [系统架构与接口协议](docs/architecture.md)
 - [GUI Agent 提示词配置指南](docs/prompts.md)
 

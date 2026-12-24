@@ -1,6 +1,6 @@
-# Hardware Setup & Calibration Guide
+# Hardware Setup Guide
 
-This guide walks you through setting up **Go2-SkyDive** on your own **Unitree Go2** quadruped robot from scratch — from hardware mounting and software installation to camera calibration, read-only verification, and supervised live control.
+This guide walks you through setting up **Go2-SkyDive** on your own **Unitree Go2** quadruped robot from scratch — from hardware mounting and software installation to read-only verification and supervised live control.
 
 ---
 
@@ -95,32 +95,11 @@ Set up your RC takeover guard service and stop any other autonomous motion servi
 
 ---
 
-## Step 4: Calibrate Your D435 Camera Mount
-
-Every custom bracket places the D435 at a slightly different offset and pitch angle. Update the camera-to-body extrinsics in [`robot_bridge/providers.js`](../robot_bridge/providers.js) to match your own physical mount:
-
-```js
-const DEFAULT_CAM_OFFSET_M = Object.freeze([0.30, 0, 0.098]); // [forward, left, height_above_odom_base] in metres
-const DEFAULT_CAM_ELEVATION_DEG = -10.4;                      // pitch relative to horizontal (negative = tilted down)
-```
-
-How to measure and tune these values:
-
-1. Measure the approximate position of the D435 optical center relative to `base_link` (`+x` forward, `+y` left, `+z` upward offset added to the odometry body height `odom.height`) and downward tilt angle in degrees.
-2. Start the system in **read-only preflight mode** (Step 5 below) with the Go2 standing on a flat floor.
-3. Place a tape mark at known distances (e.g., 1.0 m and 2.0 m directly ahead of the robot).
-4. Drag a box over the floor around each mark in the browser console. The status bar displays projected `forward`, `left`, and signed `height` above ground (`离地`).
-5. Adjust `DEFAULT_CAM_OFFSET_M` and `DEFAULT_CAM_ELEVATION_DEG` until flat-floor clicks read within `±2 cm` of `0.0 cm` height and match your measured horizontal distances.
-
-> **Note**: Fixed effective extrinsics assume a level standing stance; slopes or crouching stances introduce projection bias.
-
----
-
-## Step 5: Run Read-Only Preflight & Verify Perception
+## Step 4: Run Read-Only Preflight & Verify Perception
 
 Always verify perception and safety gates **before** enabling motion.
 
-### 5.1 Run the Preflight Check Script
+### 4.1 Run the Preflight Check Script
 
 ```bash
 bash robot_bridge/nx_preflight.sh
@@ -128,7 +107,7 @@ bash robot_bridge/nx_preflight.sh
 
 Confirm that the D435 USB device, ROS 2 topics, and `go2-rc-guard` status look healthy, and that ports `4174`, `4175`, `4176`, `4177` are free.
 
-### 5.2 Start the Four Onboard Services (Loopback Only)
+### 4.2 Start the Four Onboard Services (Loopback Only)
 
 All services bind exclusively to `127.0.0.1` so they are never exposed directly to the network:
 
@@ -139,7 +118,7 @@ All services bind exclusively to `127.0.0.1` so they are never exposed directly 
 | 3 | `python3 robot_bridge/console.py` | `4176` | Unified hardware web console (`/`) |
 | 4 | `python3 robot_bridge/trial.py` *(no `--live`)* | `4177` | Read-only preflight control bridge (`/trial`) |
 
-### 5.3 Open the Console via SSH Port Forwarding
+### 4.3 Open the Console via SSH Port Forwarding
 
 From your operator PC, forward ports `4176` and `4177`:
 
@@ -155,15 +134,15 @@ Open `http://127.0.0.1:4176/` in Chrome or Edge and verify:
 - Live D435 image updates smoothly and camera FOV cone appears on the right-hand BEV map.
 - Heading-up BEV map shows blue-gray observed ground, orange 20 cm inflation, red obstacles, and black unknown cells.
 - Moving the physical RC controller immediately switches the header badge to RC takeover latched.
-- Dragging a box on the floor displays metric `forward`, `left`, and `height` in read-only calibration mode (press `Esc` to clear).
+- Dragging a box on the floor displays metric `forward`, `left`, and `height` in read-only measurement mode (press `Esc` to clear).
 
 *(Optional)* Forward `4174` or `4175` as well if you want to inspect the standalone camera page (`http://127.0.0.1:4174/`) or standalone BEV page (`http://127.0.0.1:4175/`).
 
 ---
 
-## Step 6: Enable Supervised Live Control & MPPI Navigation
+## Step 5: Enable Supervised Live Control & MPPI Navigation
 
-Once preflight and calibration are verified, keep the physical remote controller in hand, clear the area around the robot, and restart `trial.py` with `--live`:
+Once preflight checks are verified, keep the physical remote controller in hand, clear the area around the robot, and restart `trial.py` with `--live`:
 
 ```bash
 python3 robot_bridge/trial.py --live
@@ -187,7 +166,7 @@ How live control works in the console (`http://127.0.0.1:4176/`):
 
 ---
 
-## Step 7: Offline Regression Testing
+## Step 6: Offline Regression Testing
 
 You can validate changes on any development machine without connecting a robot:
 

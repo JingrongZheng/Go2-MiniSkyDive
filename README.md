@@ -102,24 +102,9 @@ To run the console on a real Unitree Go2, prepare:
 
 1. **Hardware**: Unitree Go2 + onboard companion computer (e.g., Jetson Orin NX connected to Go2 Ethernet) + forward-facing Intel RealSense D435 / D435i over USB 3.0.
 2. **Onboard Software**: ROS 2 + Unitree SDK2 ROS interfaces, `librealsense2` + `g++`, Python 3 (`pip install -r robot_bridge/requirements.txt`), and an independent RC takeover guard service.
-3. **Calibration & Preflight**: Compile `libgo2_d435.so`, enter your own camera mount offset/tilt in [`robot_bridge/providers.js`](robot_bridge/providers.js), verify sensor streams in read-only preflight mode over SSH port forwarding (`4176` / `4177`), and only then enable `--live` supervised control.
+3. **Preflight & Launch**: Compile `libgo2_d435.so`, verify sensor streams in read-only preflight mode over SSH port forwarding (`4176` / `4177`), and then enable `--live` supervised control.
 
-Follow the step-by-step **[Hardware Setup & Calibration Guide](docs/hardware-deployment.md)** to configure your robot from scratch.
-
-## Controls & Capabilities
-
-| Feature | Simulator (`4173`) | Hardware Bridge (`4176` / `go2-v4`) |
-| --- | --- | --- |
-| **Discrete Steps** | `W`/`S` 30 cm, `Q`/`E` 20 cm, `A`/`D` 15°, `↺90°`/`↻90°` 90° | `W`/`S` 30 cm, `Q`/`E` 20 cm, `A`/`D` 15°, `↺90°`/`↻90°` 90° |
-| **Timed Motion** | `Shift` + direction (`2.5 s`) | `Shift` + direction (`2.5 s`) |
-| **Drive Speed Gears** | Normal `0.25 m/s, 0.30 rad/s` · Fast `0.40 m/s, 0.60 rad/s` | Normal `0.25 m/s, 0.30 rad/s` · Fast `0.40 m/s, 0.60 rad/s` |
-| **Posture Actions** | Stand, Sit, Lie Down (`站立`, `坐下`, `趴下`) | Stand, Sit, Lie Down, Rise from Sit (`站立`, `坐下`, `趴下`, `坐姿起身`) |
-| **Extended Gestures** | Wave, Nod, Stretch (simulated multi-phase feedback) | Not enabled on hardware |
-| **Navigation** | RGB-D drag & BEV click · 4-neighbor BFS + LOS (`≤ 0.30 m/s, 0.50 rad/s`) | RGB-D drag & BEV click · onboard MPPI (`0.35–2.8 m`, `≤ 0.30 m/s, 0.50 rad/s`) |
-| **Costmap Inflation** | `30 cm` (6 m × 6 m, 10 cm/cell, 3 s expiry) | `20 cm` (6 m × 6 m, 10 cm/cell, 3 s expiry, ground-separated) |
-| **Emergency Stop** | `Space` / Stop button / Simulated RC takeover | `Space` / Stop button / Physical RC takeover + independent brake watchdog |
-
-![Action Library](docs/assets/library.png)
+Follow the step-by-step **[Hardware Setup Guide](docs/hardware-deployment.md)** to configure your robot from scratch.
 
 ## Testing
 
@@ -143,7 +128,7 @@ npm run smoke
 
 ## Documentation
 
-- [Hardware Setup & Calibration Guide](docs/hardware-deployment.md)
+- [Hardware Setup Guide](docs/hardware-deployment.md)
 - [Architecture & Protocols](docs/architecture.md)
 - [GUI Agent Prompt Setup](docs/prompts.md)
 
