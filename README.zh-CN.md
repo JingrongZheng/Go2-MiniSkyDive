@@ -14,7 +14,14 @@
 
 面向人类操作员与实时全双工 GUI Agent（如 [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) / Skydive）的 **Unitree Go2** 统一机器人控制台、离线/网络 RGB-D 与 BEV 模拟器，以及 Jetson Orin NX 真机控制桥。
 
-![模拟控制台](docs/assets/preview.png)
+<p align="center">
+  <a href="docs/assets/promo.mp4">
+    <img src="docs/assets/promo_poster.jpg" alt="观看 Go2-SkyDive 演示视频" width="100%">
+  </a>
+</p>
+<p align="center">
+  <a href="docs/assets/promo.mp4"><b>▶ 观看演示视频（2:44）</b></a>
+</p>
 
 ## 核心特性
 

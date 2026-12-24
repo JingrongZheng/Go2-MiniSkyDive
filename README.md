@@ -14,7 +14,14 @@
 
 A unified web console, offline/networked RGB-D & BEV simulator, and onboard Jetson Orin NX control bridge for operating a **Unitree Go2** quadruped robot with human operators or full-duplex GUI agents such as [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) and Skydive.
 
-![Simulation Console](docs/assets/preview.png)
+<p align="center">
+  <a href="docs/assets/promo.mp4">
+    <img src="docs/assets/promo_poster.jpg" alt="Watch Go2-SkyDive Demo Video" width="100%">
+  </a>
+</p>
+<p align="center">
+  <a href="docs/assets/promo.mp4"><b>▶ Watch Demo Video (2:44)</b></a>
+</p>
 
 ## Highlights
 
