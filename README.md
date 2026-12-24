@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="docs/assets/logo.jpg" alt="Go2-SkyDive" width="460">
+  <img src="docs/assets/logo.png" alt="Go2-SkyDive" width="520">
 </p>
-
-<h1 align="center">Go2-SkyDive</h1>
 
 <p align="center">
   <a href="https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml"><img src="https://github.com/JingrongZheng/Go2-SkyDive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
