@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parent
 origin = "http://127.0.0.1:4176"
 sources = {"/rgbd":4174, "/frame.jpg":4174, "/status":4174, "/data":4175}
 files = {"/" + name: root.parent / name for name in (
-    "style.css", "core/control.js", "core/navigation.js", "core/console.js", "core/region.js", "core/rgbd.js")}
+    "style.css", "docs/assets/logo.png", "core/control.js", "core/navigation.js", "core/console.js", "core/region.js", "core/rgbd.js")}
 files["/providers.js"] = root / "providers.js"
 files["/hardware.js"] = root / "hardware.js"
 
@@ -51,7 +51,8 @@ class Console(BaseHTTPRequestHandler):
         if self.path == "/":
             return self.reply(hardware_page(), "text/html; charset=utf-8")
         if self.path in files:
-            return self.reply(files[self.path].read_bytes(), "text/javascript; charset=utf-8" if self.path.endswith(".js") else "text/css")
+            mime = "image/png" if self.path.endswith(".png") else ("text/javascript; charset=utf-8" if self.path.endswith(".js") else "text/css")
+            return self.reply(files[self.path].read_bytes(), mime)
         if self.path not in sources:
             return self.send_error(404)
         try:
